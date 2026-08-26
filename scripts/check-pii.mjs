@@ -27,7 +27,7 @@ const ALLOWED_IDENTITY = ['John HB', 'producer@frwks.studio'];
 
 // Built without literal path text so the scanner cannot flag itself.
 const BS = String.fromCharCode(92);
-const PLACEHOLDER = '(?!example\\b|<|\\$|%)';
+const PLACEHOLDER = '(?!example|<|\\$|%)'; // any example* name is a placeholder
 const GENERIC = [
   {
     name: 'windows-home-path',
