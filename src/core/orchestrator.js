@@ -55,6 +55,10 @@ export async function runSync({
   }
   const objKey = subkey(dek, 'objid');
   const state = loadState();
+  // what this process has put in the store so far (kept across retries)
+  const uploadedHashes = {};
+  // the HEAD a lost commit attempt was merged against
+  let lostAgainst = null;
 
   for (let attempt = 1; attempt <= MAX_COMMIT_RETRIES; attempt++) {
     const head = meta.head ?? 0;
@@ -63,6 +67,25 @@ export async function runSync({
       : { entries: {} };
     const remoteEntries = remoteManifest.entries;
     const remote = hashesOf(remoteEntries);
+
+    // After a lost commit race the new HEAD may hold this machine's own
+    // work — what this process uploaded (rule A), or what another bottari
+    // process on this machine committed (rule B). That is agreed content,
+    // not another machine's edit: counting it as base turns a local change
+    // made meanwhile into a follow-up upload instead of a self-conflict.
+    // Rule B only trusts a HEAD sitting directly on the generation we
+    // merged from; anything further ahead may carry other machines' work.
+    const baseFix = {};
+    for (const [p, h] of Object.entries(uploadedHashes)) {
+      if (remote[p] === h) baseFix[p] = h;
+    }
+    if (lostAgainst && remoteManifest.createdBy?.machineId === machineId &&
+        (remoteManifest.parent ?? 0) === lostAgainst.head) {
+      for (const [p, h] of Object.entries(remote)) {
+        if (h !== lostAgainst.remote[p]) baseFix[p] = h;
+      }
+    }
+    const base = { ...state.base, ...baseFix };
 
     const { files: local, skipped } = await scanLocal(sources, state.scanCache);
     for (const s of skipped) {
@@ -75,7 +98,7 @@ export async function runSync({
       log.warn(`paths differing only in case coexist (they collide on case-insensitive filesystems): ${c.paths.join(' <-> ')}`);
     }
 
-    const verdicts = decideAll(state.base, localHashes, remote);
+    const verdicts = decideAll(base, localHashes, remote);
 
     const plan = { uploads: [], downloads: [], conflicts: [], pending: [] };
     for (const [p, v] of Object.entries(verdicts)) {
@@ -135,6 +158,7 @@ export async function runSync({
           hash, size: buf.length, mtime: Math.round(f.mtimeMs), exec: f.exec,
           tier, objects: [oid], gzip: true,
         };
+        uploadedHashes[logical] = hash;
       } else {
         // Large file: fixed 8MB chunks, each its own content-addressed
         // object. An append re-uploads only the chunks it touched.
@@ -168,6 +192,7 @@ export async function runSync({
           hash: f.hash, size: f.size, mtime: Math.round(f.mtimeMs), exec: f.exec,
           tier, objects: oids, chunkSize: CHUNK_SIZE, gzip: true,
         };
+        uploadedHashes[logical] = f.hash;
       }
       entriesChanged = true;
       applied.uploaded.push(logical);
@@ -293,9 +318,10 @@ export async function runSync({
         gen: nextGen, machineId, sealedManifest: sealed, expectedHead: head, meta, metaFileId,
       });
       if (!res.ok) {
-        log.info('Another machine committed first. Re-merging on top of the new HEAD.');
+        log.info('Another sync committed first. Re-merging on top of the new HEAD.');
         meta = res.meta;
         metaFileId = res.metaFileId;
+        lostAgainst = { head, remote };
         continue; // objects already uploaded are all reused
       }
       meta = res.meta;
