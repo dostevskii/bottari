@@ -3,6 +3,38 @@
 All notable changes to this project are documented here. This project
 follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Fixes for a sync that overlapped with an editor rewriting a config
+(the incident is written up in `docs/ISSUE_mid-sync-local-change_v1.md`).
+
+### Fixed
+
+- A sync that lost the commit race no longer mistakes this machine's own
+  work in the new HEAD for another machine's edit: a file that changed
+  meanwhile becomes a follow-up upload, not a "conflict with the cloud".
+- A file that changes after the scan is neither catalogued nor asked
+  about in that sync. It is deferred to the next one with a warning, and
+  its base does not move — the rule large files already followed, which
+  also no longer lets base slide onto the cloud's version after an
+  unapplied resolution.
+- Two bottari processes on one machine can no longer sync at the same
+  time: the lock carries a per-process token, and a release never
+  removes a lock this process does not hold.
+- `bottari sync --help` used to run a real sync. Every command now
+  answers `--help`/`-h`, and an option a command does not know is
+  refused instead of ignored.
+- With no terminal to ask at, a conflict no longer kills the sync after
+  the upload: it is recorded for `bottari resolve` and the run exits 2.
+
+### Added
+
+- `bottari resolve` — answer the conflicts a sync left open (no terminal
+  at the time, or the desktop app). The next sync applies the answers.
+- The conflict prompt states which generation the cloud version is, who
+  wrote it and how long ago, when the local file was modified relative
+  to the start of the sync, and the first lines that differ.
+
 ## [0.1.0] — 2026-08-27
 
 First release. Running daily across Windows 11, Arch Linux and macOS.

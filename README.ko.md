@@ -102,6 +102,7 @@ bottari sync
 | | |
 |---|---|
 | `bottari sync` | 동기화 (`--dry-run` 으로 미리보기) |
+| `bottari resolve` | sync가 남겨 둔 충돌에 답하기 (다음 sync가 적용) |
 | `bottari status` | 무엇이 오르내릴지 보기 (아무것도 바꾸지 않음) |
 | `bottari restore --generation N` | 이전 버전으로 되돌리기 |
 | `bottari generations` | 클라우드의 버전 목록 |
@@ -112,6 +113,9 @@ bottari sync
 | `bottari secrets set <이름>` | 설정에서 분리된 시크릿 값 채우기 |
 | `bottari secrets sync --enable` | MCP 토큰도 함께 동기화 (기본 꺼짐, [SECURITY.md](SECURITY.md) 참고) |
 | `bottari login` / `logout` | Google Drive 로그인 / 로그아웃 |
+
+모든 명령은 `--help`에 사용법으로 답합니다. 모르는 옵션은 무시하지 않고
+거부합니다.
 
 ## Claude 데스크톱 (MCP)
 
