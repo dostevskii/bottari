@@ -6,10 +6,12 @@ import { runSync } from '../core/orchestrator.js';
 import { syncSecrets } from '../core/secret-sync.js';
 import { acquireLock, releaseLock } from '../core/generation.js';
 import { loadProfile } from '../model/config.js';
+import { recordPending, resolutionFor } from '../core/conflicts.js';
 import { askChoice } from './prompt.js';
 import { log } from '../util/log.js';
 
-async function cliConflict(p, { localHash, remoteHash }) {
+// Also what `bottari resolve` asks, later, for conflicts left open.
+export async function cliConflict(p, { localHash, remoteHash }) {
   log.out('');
   log.out(`conflict: ${p}`);
   log.out(`  this machine  ${localHash.slice(0, 12)}…`);
@@ -20,6 +22,29 @@ async function cliConflict(p, { localHash, remoteHash }) {
     { key: 'b', label: 'keep both (the cloud version lands as a copy next to the file)' },
   ]);
   return { l: 'local', r: 'remote', b: 'both' }[k];
+}
+
+// An answer recorded by `bottari resolve` wins; then --prefer, for
+// scripted runs; then the terminal. With no terminal to ask at (a pipe,
+// a scheduler, a harness) the conflict stays open for `bottari resolve` —
+// the sync must neither die mid-way nor pick a side on its own.
+function conflictPolicy(prefer) {
+  return async (p, info) => {
+    const recorded = resolutionFor(p);
+    if (recorded) {
+      log.info(`conflict -> ${recorded} (answered with bottari resolve): ${p}`);
+      return recorded;
+    }
+    if (prefer) {
+      log.info(`conflict -> ${prefer}: ${p}`);
+      return prefer;
+    }
+    if (!process.stdin.isTTY) {
+      log.warn(`conflict left open (no terminal to ask at): ${p}`);
+      return 'pending';
+    }
+    return cliConflict(p, info);
+  };
 }
 
 function report(r) {
@@ -55,18 +80,14 @@ export async function performSync(ctx, dek, { dryRun = false, force = false, pre
       meta: ctx.meta,
       metaFileId: ctx.metaFileId,
       machineId: profile.machineId,
-      // --prefer answers every conflict the same way, for scripted runs
-      // and machines with no terminal to ask at.
-      io: {
-        resolveConflict: prefer
-          ? async (p) => { log.info(`conflict -> ${prefer}: ${p}`); return prefer; }
-          : cliConflict,
-      },
+      io: { resolveConflict: conflictPolicy(prefer) },
       dryRun,
     });
     report(r);
-    // opt-in, and only after the files themselves landed
     if (!dryRun) {
+      // the open list is always current: answered or settled ones drop out
+      recordPending(r.pendingDetails ?? []);
+      // opt-in, and only after the files themselves landed
       const s = await syncSecrets(ctx.store, ctx.files, dek, r.meta ?? ctx.meta);
       if (s && (s.added || s.pushed)) {
         log.out(`  secrets: ${s.added} received · ${s.pushed} shared` +
@@ -104,6 +125,7 @@ export default async function sync(args) {
     return 1;
   }
   const dek = await obtainDek(ctx, { rememberKey });
-  await performSync(ctx, dek, { dryRun, force, prefer });
-  return 0;
+  const r = await performSync(ctx, dek, { dryRun, force, prefer });
+  // 2: the sync landed, but conflicts wait for `bottari resolve`
+  return r.pending?.length ? 2 : 0;
 }

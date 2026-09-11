@@ -44,8 +44,9 @@ export default async function init(args) {
   }
 
   const dek = await obtainDek(ctx, { rememberKey });
-  await performSync(ctx, dek, {});
+  const r = await performSync(ctx, dek, {});
   log.out('');
   log.out('From now on, `bottari sync` does all of this in one step.');
-  return 0;
+  // 2: the sync landed, but conflicts wait for `bottari resolve`
+  return r.pending?.length ? 2 : 0;
 }
