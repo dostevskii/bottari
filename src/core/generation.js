@@ -7,9 +7,14 @@
 // the commit re-reads the meta HEAD after uploading the manifest — a race
 // leads to a re-merge, never to silent loss.
 
+import crypto from 'node:crypto';
+
 const META_NAME = 'bottari.meta.json';
 const LOCK_NAME = 'lock.json';
 const LOCK_TTL_MS = 10 * 60 * 1000;
+// Two bottari processes on one machine share a machineId; the token is
+// what tells them apart, so they cannot sync over each other.
+const PROCESS_TOKEN = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
 
 export async function openStore(files) {
   const rootId = await files.ensureFolder('bottari', null);
@@ -47,27 +52,36 @@ export async function acquireLock(store, machineId, { force = false } = {}) {
     try {
       lock = JSON.parse((await store.files.download(existing.id)).toString('utf8'));
     } catch { /* unreadable lock is treated as stale */ }
-    const live = lock && lock.expiresAt > Date.now() && lock.machineId !== machineId;
-    if (live && !force) {
-      throw new Error(
-        'Another machine is syncing right now. If it has looked like this for over ' +
-        '10 minutes that sync died — `bottari sync --force-unlock` clears the lock.',
-      );
+    const live = lock && lock.expiresAt > Date.now();
+    const ours = lock?.machineId === machineId && lock.token === PROCESS_TOKEN;
+    if (live && !ours && !force) {
+      throw new Error(lock.machineId === machineId
+        ? 'Another bottari is already syncing on this machine. Let it finish — or, if it ' +
+          'died, `bottari sync --force-unlock` clears the lock.'
+        : 'Another machine is syncing right now. If it has looked like this for over ' +
+          '10 minutes that sync died — `bottari sync --force-unlock` clears the lock.');
     }
   }
   const id = await store.files.uploadSmall({
     name: LOCK_NAME,
     parentId: store.rootId,
     fileId: existing?.id,
-    data: Buffer.from(JSON.stringify({ machineId, expiresAt: Date.now() + LOCK_TTL_MS })),
+    data: Buffer.from(JSON.stringify({ machineId, token: PROCESS_TOKEN, expiresAt: Date.now() + LOCK_TTL_MS })),
     mimeType: 'application/json',
   });
   return id.id ?? id;
 }
 
+// Only this process's lock is removed: if ours expired mid-sync and
+// another process took the lock since, that lock is theirs to release.
 export async function releaseLock(store) {
   const existing = await store.files.findChild(LOCK_NAME, store.rootId);
-  if (existing) await store.files.remove(existing.id);
+  if (!existing) return;
+  try {
+    const lock = JSON.parse((await store.files.download(existing.id)).toString('utf8'));
+    if (lock.token && lock.token !== PROCESS_TOKEN) return;
+  } catch { /* unreadable: nothing to preserve */ }
+  await store.files.remove(existing.id);
 }
 
 // Manifests are create-only and uniquely named: Drive allows duplicate
