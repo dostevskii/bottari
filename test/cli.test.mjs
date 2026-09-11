@@ -224,6 +224,35 @@ test('with no terminal, a conflict is recorded as pending instead of failing the
   assert.equal(await headHash(), hashOf('X edited elsewhere\n'));
 });
 
+test('the conflict prompt says where the cloud version came from and when the file moved', async () => {
+  const { describeConflict } = await import('../src/cli/sync.js');
+  const now = Date.parse('2026-09-11T10:00:00Z');
+  const base = {
+    localHash: 'a'.repeat(64),
+    remoteHash: 'b'.repeat(64),
+    remote: { generation: 19, machineId: 'm1', sameMachine: true, createdAt: new Date(now - 3 * 60_000).toISOString() },
+    local: { mtimeMs: now - 60_000 },
+    startedAt: now - 2 * 60_000,
+  };
+  const mine = describeConflict('codex/config.toml', base, now).join('\n');
+  assert.match(mine, /^conflict: codex\/config\.toml$/m);
+  assert.match(mine, /cloud\s+: generation 19, written by this machine, 3 minutes ago/);
+  assert.match(mine, /local\s+: modified 1 minute ago \(after this sync started\)/);
+
+  const theirs = describeConflict('codex/config.toml', {
+    ...base,
+    remote: { ...base.remote, machineId: 'm2', sameMachine: false, createdAt: new Date(now - 2 * 3600_000).toISOString() },
+    local: { mtimeMs: now - 26 * 3600_000 },
+  }, now).join('\n');
+  assert.match(theirs, /cloud\s+: generation 19, written by another machine, 2 hours ago/);
+  assert.match(theirs, /local\s+: modified 1 day ago \(before this sync started\)/);
+
+  // a conflict recorded earlier may carry no origin at all (an old pending file)
+  const bare = describeConflict('codex/config.toml', { localHash: base.localHash, remoteHash: base.remoteHash }, now).join('\n');
+  assert.match(bare, /cloud\s+: bbbbbbbbbbbb/);
+  assert.match(bare, /local\s+: aaaaaaaaaaaa/);
+});
+
 test('a recorded answer is applied by the next sync, which then clears the list', async () => {
   setResolution(conflictId(X), 'local');
 

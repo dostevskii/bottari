@@ -17,7 +17,8 @@ import { scanLocal, buildScanCache } from './snapshot.js';
 import { allSources, sourceFor, logicalToLocal, mirrorTargets } from '../paths/mapping.js';
 import { findCaseCollisions } from '../paths/normalize.js';
 import { machineContext } from '../transform/index.js';
-import { assertClean, loadAllowed, scanBuffer } from '../scan/secrets.js';
+import { assertClean, loadAllowed, scanBuffer, redactText } from '../scan/secrets.js';
+import { tinyDiff } from './diff.js';
 import { resolveAppendOnly, lineUnion } from './jsonl.js';
 import { makeBar } from '../util/progress.js';
 import { newManifest, parseManifest, serializeManifest, hashesOf } from '../model/manifest.js';
@@ -55,6 +56,7 @@ export async function runSync({
   }
   const objKey = subkey(dek, 'objid');
   const state = loadState();
+  const startedAt = Date.now();
   // what this process has put in the store so far (kept across retries)
   const uploadedHashes = {};
   // the HEAD a lost commit attempt was merged against
@@ -249,13 +251,32 @@ export async function runSync({
         plan.conflicts.splice(plan.conflicts.indexOf(p), 1);
         continue;
       }
-      const choice = await io.resolveConflict(p, {
+      // What a prompt needs in order to judge: who wrote the cloud version
+      // and when, when the local file moved relative to this sync, and —
+      // on request — the lines that differ. Hash prefixes alone say nothing.
+      const f = local.get(p);
+      const info = {
         localHash: localHashes[p],
         remoteHash: remote[p],
+        remote: {
+          generation: head,
+          machineId: remoteManifest.createdBy?.machineId ?? null,
+          sameMachine: remoteManifest.createdBy?.machineId === machineId,
+          createdAt: remoteManifest.createdAt ?? null,
+        },
+        local: { mtimeMs: f.mtimeMs },
+        startedAt,
+      };
+      const choice = await io.resolveConflict(p, {
+        ...info,
+        // this text reaches a screen or a model, so credentials never do
+        diff: async () => redactText(tinyDiff(
+          f.packed ?? fs.readFileSync(f.abs), await download(p, remoteEntries[p]),
+        )),
       });
       if (choice === 'pending') {
         plan.pending.push(p);
-        pendingDetails.push({ path: p, localHash: localHashes[p], remoteHash: remote[p] });
+        pendingDetails.push({ path: p, ...info });
         continue;
       }
       resolutions.set(p, choice);
