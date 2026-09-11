@@ -106,6 +106,7 @@ bottari sync
 | | |
 |---|---|
 | `bottari sync` | synchronize (`--dry-run` to preview) |
+| `bottari resolve` | answer the conflicts a sync left open; the next sync applies them |
 | `bottari status` | show what would go up or down, changing nothing |
 | `bottari restore --generation N` | bring files back to an earlier version |
 | `bottari generations` | list the versions in the cloud |
@@ -116,6 +117,9 @@ bottari sync
 | `bottari secrets set <name>` | fill a secret that was split out of a config |
 | `bottari secrets sync --enable` | carry MCP tokens in the bundle too (off by default — see [SECURITY.md](SECURITY.md)) |
 | `bottari login` / `logout` | sign in / out of Google Drive |
+
+Every command answers `--help`. An option a command does not know is
+refused rather than ignored.
 
 ## Claude Desktop (MCP)
 
