@@ -23,6 +23,7 @@ import { unseal } from '../crypto/envelope.js';
 import { redactText } from '../scan/secrets.js';
 import { manifestAtGeneration, planRestore, fetchEntry, materialize } from '../core/restore.js';
 import { scanLocal } from '../core/snapshot.js';
+import { tinyDiff } from '../core/diff.js';
 import { machineContext } from '../transform/index.js';
 
 async function openContext() {
@@ -37,34 +38,6 @@ async function openContext() {
     throw new Error('The key is not stored on this machine. Run `bottari sync --remember-key` once in a terminal.');
   }
   return { files, ...remote, dek: Buffer.from(dekHex, 'hex') };
-}
-
-// first differing region, a handful of lines each side — enough for the
-// model to explain the fork to a human
-function tinyDiff(aBuf, bBuf) {
-  const MAX = 256 * 1024;
-  if (aBuf.length > MAX || bBuf.length > MAX || aBuf.includes(0) || bBuf.includes(0)) {
-    return `Content too large or binary. Sizes: this machine ${aBuf.length}B <-> cloud ${bBuf.length}B`;
-  }
-  const a = aBuf.toString('utf8').split('\n');
-  const b = bBuf.toString('utf8').split('\n');
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  let endA = a.length - 1;
-  let endB = b.length - 1;
-  while (endA > start && endB > start && a[endA] === b[endB]) {
-    endA--;
-    endB--;
-  }
-  const clip = (lines, from, to, mark) =>
-    lines.slice(Math.max(from, 0), to + 1).slice(0, 12).map((l) => mark + ' ' + l);
-  return [
-    `The two sides diverge after ${start} common line(s).`,
-    '--- this machine ---',
-    ...clip(a, start, endA, '<'),
-    '--- cloud ---',
-    ...clip(b, start, endB, '>'),
-  ].join('\n');
 }
 
 export const TOOLS = [

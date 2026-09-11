@@ -10,12 +10,58 @@ import { recordPending, resolutionFor } from '../core/conflicts.js';
 import { askChoice } from './prompt.js';
 import { log } from '../util/log.js';
 
+// "3 minutes ago" — coarse on purpose: the prompt needs the order of
+// events, not timestamps.
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? '' : 's'} ago`;
+}
+
+// The lines above the question: enough to tell a real fork (another
+// machine, a while ago) from this machine's own work landing under a
+// file that moved on. A conflict recorded before this existed carries
+// only the hashes, and is shown as such.
+export function describeConflict(p, info, now = Date.now()) {
+  const cloudHash = `${info.remoteHash.slice(0, 12)}…`;
+  const localHash = `${info.localHash.slice(0, 12)}…`;
+  const lines = [`conflict: ${p}`];
+  if (info.remote) {
+    const who = info.remote.sameMachine ? 'this machine' : 'another machine';
+    const when = info.remote.createdAt ? `, ${ago(now - Date.parse(info.remote.createdAt))}` : '';
+    lines.push(`  cloud   : generation ${info.remote.generation}, written by ${who}${when}  (${cloudHash})`);
+  } else {
+    lines.push(`  cloud   : ${cloudHash}`);
+  }
+  if (info.local?.mtimeMs != null && info.startedAt != null) {
+    const rel = info.local.mtimeMs > info.startedAt ? 'after' : 'before';
+    lines.push(`  local   : modified ${ago(now - info.local.mtimeMs)} (${rel} this sync started)  (${localHash})`);
+  } else {
+    lines.push(`  local   : ${localHash}`);
+  }
+  return lines;
+}
+
 // Also what `bottari resolve` asks, later, for conflicts left open.
-export async function cliConflict(p, { localHash, remoteHash }) {
+export async function cliConflict(p, info) {
   log.out('');
-  log.out(`conflict: ${p}`);
-  log.out(`  this machine  ${localHash.slice(0, 12)}…`);
-  log.out(`  cloud         ${remoteHash.slice(0, 12)}…`);
+  for (const line of describeConflict(p, info)) log.out(line);
+  if (info.diff) {
+    let text;
+    try {
+      text = await info.diff();
+    } catch (e) {
+      text = `(not available: ${e.message})`;
+    }
+    const [head, ...rest] = text.split('\n');
+    log.out(`  diff    : ${head}`);
+    for (const line of rest) log.out(`    ${line}`);
+  }
   const k = await askChoice('Which one should win?', [
     { key: 'l', label: 'this machine\'s version (the cloud gets updated)' },
     { key: 'r', label: 'the cloud\'s version (this machine\'s file changes)' },

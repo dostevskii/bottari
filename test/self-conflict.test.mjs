@@ -223,3 +223,40 @@ test('rule B is withheld when HEAD is more than one generation ahead', async () 
   assert.ok(r.applied.uploaded.includes(X));
   assert.equal((await headEntries())[X].hash, hashOf('X v6, edited mid-sync\n'));
 });
+
+// What the prompt needs in order to judge: who wrote the cloud version
+// and when, when the local file changed relative to this sync, and the
+// lines that actually differ. Hash prefixes alone tell a human nothing.
+test('a real conflict tells the prompt its origin, timing and diff', async () => {
+  {
+    const store = await openStore(drive);
+    const { meta, fileId } = await readMeta(store);
+    const theirs = await contentEntry(store, 'X edited elsewhere again\n');
+    await commitAs(store, meta, fileId, 'other-machine', { ...(await headEntries()), [X]: theirs });
+  }
+  put(X, 'X v7\n');
+  const told = [];
+  const store = await openStore(drive);
+  const { meta, fileId } = await readMeta(store);
+
+  await runSync({
+    store, dek, meta, metaFileId: fileId, machineId: ME,
+    io: { resolveConflict: async (p, info) => { told.push({ p, info }); return 'local'; } },
+  });
+
+  assert.equal(told.length, 1);
+  const { p, info } = told[0];
+  assert.equal(p, X);
+  assert.equal(info.localHash, hashOf('X v7\n'));
+  assert.equal(info.remoteHash, hashOf('X edited elsewhere again\n'));
+  assert.ok(info.remote, 'the prompt is told where the cloud version came from');
+  assert.equal(info.remote.generation, meta.head);
+  assert.equal(info.remote.machineId, 'other-machine');
+  assert.equal(info.remote.sameMachine, false);
+  assert.equal(typeof Date.parse(info.remote.createdAt), 'number');
+  assert.equal(info.local.mtimeMs, fs.statSync(localPath(X)).mtimeMs);
+  assert.equal(typeof info.startedAt, 'number');
+  const diff = await info.diff();
+  assert.match(diff, /^< X v7$/m);
+  assert.match(diff, /^> X edited elsewhere again$/m);
+});
