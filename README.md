@@ -27,7 +27,7 @@ encrypted data ever leaves your computer.
   there is no back door.
 - **Zero dependencies.** Node.js 20+ and nothing else.
 
-> **Status: 0.1.0.** In daily use across Windows, Linux and macOS. Early —
+> **Status: 0.1.1.** In daily use across Windows, Linux and macOS. Early —
 > expect rough edges, and read [SECURITY.md](SECURITY.md) before trusting it
 > with anything you cannot lose.
 

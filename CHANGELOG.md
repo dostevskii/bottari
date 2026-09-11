@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. This project
 follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.1] — 2026-09-11
 
 Fixes for a sync that overlapped with an editor rewriting a config
 (the incident is written up in `docs/ISSUE_mid-sync-local-change_v1.md`).
