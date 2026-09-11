@@ -143,9 +143,27 @@ export async function runSync({
       }
     };
 
+    // A file that moved since the scan is neither catalogued nor asked
+    // about: the catalog must describe what was scanned, and a prompt must
+    // describe what the user has. Left for the next sync with its base
+    // untouched — the torn-read rule for large files, applied everywhere.
+    const deferred = new Set();
+    const changedSinceScan = (f) => {
+      let st;
+      try { st = fs.statSync(f.abs); } catch { return true; }
+      return st.mtimeMs !== f.mtimeMs || (!f.packed && st.size !== f.size);
+    };
+    const deferIfChanged = (logical, why) => {
+      if (!changedSinceScan(local.get(logical))) return false;
+      deferred.add(logical);
+      log.warn(`${logical} changed ${why} — deferred to the next sync.`);
+      return true;
+    };
+
     const upload = async (logical) => {
       const f = local.get(logical);
       const tier = sourceFor(logical)?.tier ?? 'A';
+      if (deferIfChanged(logical, 'while syncing')) return;
 
       if (f.packed || f.size <= CHUNK_SIZE) {
         const buf = f.packed ?? fs.readFileSync(f.abs);
@@ -183,11 +201,7 @@ export async function runSync({
         // torn read? the tool may have appended while we were reading — a
         // changed file is left for the next sync instead of catalogued in
         // an inconsistent state (uploaded chunks stay reusable)
-        const st = fs.statSync(f.abs);
-        if (st.size !== f.size || st.mtimeMs !== f.mtimeMs) {
-          log.warn(`${logical} changed while being read — deferred to the next sync.`);
-          return;
-        }
+        if (deferIfChanged(logical, 'while being read')) return;
         newEntries[logical] = {
           hash: f.hash, size: f.size, mtime: Math.round(f.mtimeMs), exec: f.exec,
           tier, objects: oids, chunkSize: CHUNK_SIZE, gzip: true,
@@ -221,12 +235,19 @@ export async function runSync({
           const merged = lineUnion(localBuf, remoteBuf);
           atomicWrite(local.get(p).abs, merged);
           const f = local.get(p);
-          local.set(p, { ...f, hash: sha256Hex(merged), size: merged.length, packed: undefined });
+          local.set(p, {
+            ...f, hash: sha256Hex(merged), size: merged.length, packed: undefined,
+            mtimeMs: fs.statSync(f.abs).mtimeMs, // the merge itself is not a change to defer
+          });
           plan.uploads.push(p);
           plan.conflicts.splice(plan.conflicts.indexOf(p), 1);
           conflictNotes.push({ path: p, choice: 'merge-lines', machineId });
           continue;
         }
+      }
+      if (deferIfChanged(p, 'while syncing')) {
+        plan.conflicts.splice(plan.conflicts.indexOf(p), 1);
+        continue;
       }
       const choice = await io.resolveConflict(p, {
         localHash: localHashes[p],
@@ -331,8 +352,9 @@ export async function runSync({
 
     // ---- base moves forward only after everything above landed ----
     const finalHashes = hashesOf(newEntries);
-    // paths deferred as pending keep their old base so they stay diverged
-    for (const p of plan.pending) delete finalHashes[p];
+    // paths still open — pending answers, files that moved during the sync —
+    // keep their old base so the next run looks at them again
+    for (const p of [...plan.pending, ...deferred]) delete finalHashes[p];
     // the post-apply rescan is bookkeeping, not work the user waits on
     const { files: rescanned } = await scanLocal(sources, buildScanCache(local), { progress: false });
     saveState({
@@ -350,7 +372,7 @@ export async function runSync({
 
     return {
       generation, plan, applied, pending: plan.pending, pendingDetails,
-      tierDFindings, meta, metaFileId,
+      deferred: [...deferred], tierDFindings, meta, metaFileId,
     };
   }
   throw new Error(`Lost the commit race ${MAX_COMMIT_RETRIES} times in a row. Try again shortly.`);
