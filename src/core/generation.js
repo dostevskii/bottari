@@ -16,8 +16,8 @@ const LOCK_TTL_MS = 10 * 60 * 1000;
 // what tells them apart, so they cannot sync over each other.
 const PROCESS_TOKEN = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
 
-export async function openStore(files) {
-  const rootId = await files.ensureFolder('bottari', null);
+export async function openStore(files, name = 'bottari') {
+  const rootId = await files.ensureFolder(name, null);
   const [gensId, objsId, machinesId] = await Promise.all([
     files.ensureFolder('generations', rootId),
     files.ensureFolder('objects', rootId),

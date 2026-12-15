@@ -16,10 +16,13 @@ import { log } from '../util/log.js';
 
 const DEK_KEY = 'bottari-dek';
 
-export async function openCloud({ interactive = true } = {}) {
+// v2 keeps its own folder and its own key, so the 0.1.x bundle is never touched.
+export const V2_STORE = 'bottari-v2';
+
+export async function openCloud({ interactive = true, store } = {}) {
   const client = makeClient({ getAccessToken: () => getAccessToken({ interactive }) });
   const files = makeFiles(client);
-  return { files, ...(await fetchRemoteState(files)) };
+  return { files, dekKey: store ? `${store}-dek` : DEK_KEY, ...(await fetchRemoteState(files, store)) };
 }
 
 async function passphrase(promptText) {
@@ -33,12 +36,12 @@ async function passphrase(promptText) {
 // meta absent  → first use: create DEK, wrap it, write the store meta.
 export async function obtainDek(ctx, { rememberKey = false } = {}) {
   if (ctx.meta) {
-    const stored = await getSecret(DEK_KEY);
+    const stored = await getSecret(ctx.dekKey ?? DEK_KEY);
     if (stored) return Buffer.from(stored, 'hex');
     const pass = await passphrase('password: ');
     const dek = unwrapDek(ctx.meta.key, pass); // wrong passphrase throws here
     if (rememberKey) {
-      await setSecret(DEK_KEY, dek.toString('hex'));
+      await setSecret(ctx.dekKey ?? DEK_KEY, dek.toString('hex'));
       log.info('Key stored in this machine\'s credential store (MCP can now work without the password).');
     }
     return dek;
@@ -57,6 +60,6 @@ export async function obtainDek(ctx, { rememberKey = false } = {}) {
   const id = await writeMeta(ctx.store, meta, ctx.metaFileId);
   ctx.meta = meta;
   ctx.metaFileId = id;
-  if (rememberKey) await setSecret(DEK_KEY, dek.toString('hex'));
+  if (rememberKey) await setSecret(ctx.dekKey ?? DEK_KEY, dek.toString('hex'));
   return dek;
 }
