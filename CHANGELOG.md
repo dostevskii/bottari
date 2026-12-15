@@ -3,6 +3,46 @@
 All notable changes to this project are documented here. This project
 follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Catching up with three months of Claude Code, Codex and MCP changes.
+
+### Fixed
+
+- Codex now compresses a session that has been cold for a week
+  (`X.jsonl` → `X.jsonl.zst`) and removes the plain file. bottari used to
+  bring every removed file back and upload the compressed one beside it,
+  leaving each session twice on every machine. Inside the Codex session
+  folders the form Codex removed is no longer restored while the other
+  form is present and the cloud copy has not changed. This is the one
+  exception to "deletions never propagate"; see `docs/SYNC-MODEL.md`.
+- The same session compressed on two machines no longer ends in a
+  conflict prompt: the contents are compared, not the compressed bytes.
+- Skills written straight into `~/.claude/skills` or `~/.codex/skills`
+  never left the machine. A sync now copies them into `~/.agents/skills`
+  first (never over an existing skill; `synced`, `.system` and `.trash`
+  are left alone).
+- The MCP server answered `initialize` with whatever version the client
+  asked for, including ones it does not speak.
+- The secret scanner missed GitHub fine-grained tokens (`github_pat_`),
+  Hugging Face tokens, Google access tokens and AWS access key ids.
+
+### Added
+
+- Claude Code's user-level `agents`, `rules`, `commands`,
+  `output-styles` and `keybindings.json` are synced.
+- The MCP server also speaks the stateless 2026-07-28 revision
+  (`server/discover`, per-request `_meta`), next to the handshake
+  revisions it spoke before.
+- After a sync, a warning when another machine runs a different Claude
+  Code version: an older one can skip a `settings.json` a newer one
+  wrote. Each machine's tool record is now kept current by `sync`.
+
+### Changed
+
+- Node.js 22 or newer is required. Node 20 reached end of life in
+  April 2026.
+
 ## [0.1.1] — 2026-09-11
 
 Fixes for a sync that overlapped with an editor rewriting a config

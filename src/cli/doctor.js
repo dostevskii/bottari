@@ -14,8 +14,8 @@ export default async function doctor() {
   const fail = (label, why) => { bad++; log.out(`  PROBLEM ${label}  ${why}`); };
 
   const [major] = process.versions.node.split('.').map(Number);
-  if (major >= 20) ok('Node.js', process.versions.node);
-  else fail('Node.js', `${process.versions.node} — 20 or newer is required`);
+  if (major >= 22) ok('Node.js', process.versions.node);
+  else fail('Node.js', `${process.versions.node} — 22 or newer is required`);
 
   ok('secret store', await backendLabel());
   if (await hasRefreshToken()) ok('sign-in', 'stored sign-in present');

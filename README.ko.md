@@ -23,7 +23,7 @@ Claude Code와 Codex CLI 환경이 여러 컴퓨터(윈도우, 오래된 리눅�
   언제든 이전 상태로 되돌릴 수 있습니다.
 - **종단 간 암호화.** 클라우드의 평문은 파일 하나(암호화 파라미터와 봉인된 열쇠)
   뿐입니다. 암호를 잊으면 여는 방법이 없습니다 — 백도어가 없습니다.
-- **의존성 0개.** Node.js 20 이상만 있으면 됩니다.
+- **의존성 0개.** Node.js 22 이상만 있으면 됩니다.
 
 > **상태: 0.1.1.** Windows·Linux·macOS에서 매일 쓰고 있습니다. 초기 버전이니
 > 거친 부분이 있을 수 있고, 잃으면 안 되는 것을 맡기기 전에
@@ -31,13 +31,13 @@ Claude Code와 Codex CLI 환경이 여러 컴퓨터(윈도우, 오래된 리눅�
 
 ## 설치
 
-**Node.js 20 이상**과 **Google 계정**이 필요합니다. `node -v`로 확인하고,
+**Node.js 22 이상**과 **Google 계정**이 필요합니다. `node -v`로 확인하고,
 없거나 낮으면 아래 OS별 안내대로 먼저 설치하세요.
 
 ### 윈도우 (Windows)
 
 ```powershell
-# 1) Node — `node -v` 가 이미 v20 이상이면 건너뛰기
+# 1) Node — `node -v` 가 이미 v22 이상이면 건너뛰기
 winget install OpenJS.NodeJS.LTS
 
 # 2) bottari 받기 (둘 중 하나)
@@ -50,7 +50,7 @@ npm link          # 어디서든 `bottari` 명령을 쓸 수 있게 함 (선택)
 ### 맥 (macOS)
 
 ```bash
-# 1) Node — `node -v` 가 이미 v20 이상이면 건너뛰기
+# 1) Node — `node -v` 가 이미 v22 이상이면 건너뛰기
 #    Homebrew 사용 시:
 brew install node
 #    또는 https://nodejs.org 에서 LTS .pkg 다운로드
@@ -64,9 +64,9 @@ npm link          # 선택; 또는 `node bin/bottari.mjs` 로 직접 실행
 ### 리눅스 (Linux)
 
 ```bash
-# 1) Node 20+ — 배포판에 맞게 (예시)
+# 1) Node 22+ — 배포판에 맞게 (예시)
 #    Arch:   sudo pacman -S nodejs npm
-#    데비안/우분투: sudo apt install nodejs npm   (확인: node -v ≥ v20)
+#    데비안/우분투: sudo apt install nodejs npm   (확인: node -v ≥ v22)
 #    페도라: sudo dnf install nodejs
 # 2) bottari 받기
 git clone https://github.com/dostevskii/bottari.git
@@ -133,9 +133,9 @@ Claude에게 *"bottari 상태 확인해줘"* 또는 *"bottari 동기화해줘"* 
 
 | | 예 | 방식 |
 |---|---|---|
-| 자산 | 스킬, CLAUDE.md, AGENTS.md, hooks | 그대로 |
+| 자산 | 스킬, CLAUDE.md, AGENTS.md, hooks, Claude Code의 agents · rules · commands · output styles · keybindings | 그대로 |
 | 설정 | settings.json, config.toml, MCP 서버 | 기계 중립형만 공유. 경로는 자리표시자로, 시크릿은 OS 자격증명 저장소로 분리 |
-| 세션 기록 | 대화 `.jsonl` | 8MB 청크, 이어쓰기는 자동 병합 |
+| 세션 기록 | 대화 `.jsonl` (Codex가 오래된 세션을 압축한 `.jsonl.zst` 포함) | 8MB 청크, 이어쓰기는 자동 병합 |
 | 프로젝트 | 등록한 폴더 | 이름으로 공유, 경로는 컴퓨터마다 |
 
 자격증명 파일(`.credentials.json`, `auth.json` 등)은 절대 올라가지 않으며,

@@ -46,3 +46,15 @@ export function diffInventories(mine, theirs) {
   }
   return lines;
 }
+
+// A settings.json written by a newer Claude Code can hold a key that makes
+// an older one skip the whole file, so a version gap between machines
+// that share settings is worth a line. -> one line per machine that
+// differs; machines without Claude Code have nothing to lose.
+export function versionSkew(mine, others) {
+  const here = mine.tools.claude;
+  if (!here) return [];
+  return others
+    .filter((o) => o.tools.claude && o.tools.claude !== here)
+    .map((o) => `${o.os}/${o.arch} runs Claude Code ${o.tools.claude}, this machine ${here}`);
+}

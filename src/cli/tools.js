@@ -5,12 +5,46 @@
 // tools show    — compare every machine's record against this machine.
 
 import { openCloud, obtainDek } from './context.js';
-import { captureInventory, diffInventories } from '../scan/inventory.js';
+import { captureInventory, diffInventories, versionSkew } from '../scan/inventory.js';
 import { loadProfile } from '../model/config.js';
 import { seal, unseal } from '../crypto/envelope.js';
 import { log } from '../util/log.js';
 
 const fileName = (machineId) => `inventory-${machineId}.json.enc`;
+
+// After a sync: keep this machine's record current and say so when another
+// machine runs a different Claude Code. Advice only — it must never be
+// the reason a sync fails.
+export async function noteVersionSkew(ctx, dek) {
+  try {
+    const mine = captureInventory();
+    const own = fileName(loadProfile().machineId);
+    const records = (await ctx.files.list(ctx.store.machinesId))
+      .filter((f) => /^inventory-.+\.json\.enc$/.test(f.name));
+    const others = [];
+    let recorded = null;
+    for (const f of records) {
+      const inv = JSON.parse(unseal(await ctx.files.download(f.id), dek).plain.toString('utf8'));
+      if (f.name === own) recorded = { id: f.id, inv };
+      else others.push(inv);
+    }
+    if (JSON.stringify(recorded?.inv.tools) !== JSON.stringify(mine.tools)) {
+      await ctx.files.upload({
+        name: own,
+        parentId: ctx.store.machinesId,
+        fileId: recorded?.id,
+        data: seal(Buffer.from(JSON.stringify(mine, null, 2)), dek, { gzip: true }),
+      });
+    }
+    const lines = versionSkew(mine, others);
+    for (const line of lines) log.warn(line);
+    if (lines.length) {
+      log.warn('An older Claude Code can skip a settings.json a newer one wrote — update the older machine.');
+    }
+  } catch (e) {
+    log.info(`tool versions not compared: ${e.message}`);
+  }
+}
 
 export default async function tools(args) {
   const [sub] = args;

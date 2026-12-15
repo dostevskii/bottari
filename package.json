@@ -4,7 +4,7 @@
   "description": "Pack up your CLI world - skills, settings and sessions - and carry it between machines through your own Google Drive.",
   "type": "module",
   "bin": { "bottari": "bin/bottari.mjs" },
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "files": [
     "bin",
     "src",

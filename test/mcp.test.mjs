@@ -76,6 +76,46 @@ test('MCP golden conversation', async () => {
 
     const bad = await call('bogus/method', {});
     assert.equal(bad.error.code, -32601);
+
+    // a legacy client asking for a version this server never heard of is
+    // answered with one the server does speak, not with an echo
+    const odd = await call('initialize', { protocolVersion: '1900-01-01', capabilities: {} });
+    assert.equal(odd.result.protocolVersion, '2025-06-18');
+
+    // ---- 2026-07-28: no handshake, every request carries its version ----
+    const meta = (v = '2026-07-28') => ({
+      'io.modelcontextprotocol/protocolVersion': v,
+      'io.modelcontextprotocol/clientCapabilities': {},
+    });
+    const disc = await call('server/discover', { _meta: meta() });
+    assert.equal(disc.result.resultType, 'complete');
+    assert.ok(disc.result.supportedVersions.includes('2026-07-28'));
+    assert.ok(disc.result.supportedVersions.includes('2025-06-18'));
+    assert.deepEqual(disc.result.capabilities, { tools: {} });
+    assert.equal(disc.result._meta['io.modelcontextprotocol/serverInfo'].name, 'bottari');
+    assert.equal(typeof disc.result.ttlMs, 'number');
+    assert.ok(['public', 'private'].includes(disc.result.cacheScope));
+
+    const mlist = await call('tools/list', { _meta: meta() });
+    assert.equal(mlist.result.resultType, 'complete');
+    assert.equal(mlist.result.tools.length, 7);
+    assert.equal(typeof mlist.result.ttlMs, 'number');
+    assert.ok(mlist.result.cacheScope);
+
+    const mcall = await call('tools/call', { name: 'bottari_projects_list', arguments: {}, _meta: meta() });
+    assert.equal(mcall.result.resultType, 'complete');
+    assert.deepEqual(JSON.parse(mcall.result.content[0].text), { projects: {} });
+
+    const future = await call('tools/list', { _meta: meta('2099-01-01') });
+    assert.equal(future.error.code, -32022);
+    assert.equal(future.error.data.requested, '2099-01-01');
+    assert.ok(future.error.data.supported.includes('2026-07-28'));
+
+    const noCaps = await call('tools/list', { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } });
+    assert.equal(noCaps.error.code, -32602);
+
+    // legacy results stay exactly as legacy clients have always seen them
+    assert.equal(list.result.resultType, undefined);
   } finally {
     child.kill();
   }
