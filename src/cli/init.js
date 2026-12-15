@@ -12,6 +12,7 @@ import { log } from '../util/log.js';
 
 export default async function init(args) {
   const rememberKey = args.includes('--remember-key');
+  const dryRun = args.includes('--dry-run');
   const arg = args.find((a) => a.startsWith('--role'));
   let role = arg ? (arg.includes('=') ? arg.split('=')[1] : args[args.indexOf(arg) + 1]) : loadConfig().role;
   if (!role) {
@@ -37,6 +38,11 @@ export default async function init(args) {
     log.out('folders. What is replaced or removed is kept in ~/.bottari/previous.');
   }
   const dek = await obtainDek(ctx, { rememberKey });
+  if (dryRun) {
+    // a look first: nothing is saved, nothing here or in the cloud changes
+    await performSync2(ctx, dek, { dryRun, role });
+    return 0;
+  }
   saveConfig({ ...loadConfig(), role });
   await performSync2(ctx, dek, {});
   log.out('');

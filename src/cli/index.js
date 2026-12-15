@@ -16,8 +16,8 @@ const pkg = require('../../package.json');
 const COMMANDS = new Map([
   ['init', {
     summary: 'first run: gives this machine its role (source publishes, receiver mirrors) and syncs',
-    usage: 'bottari init [--role source|receiver] [--remember-key]',
-    options: ['--role', '--remember-key'],
+    usage: 'bottari init [--role source|receiver] [--dry-run] [--remember-key]',
+    options: ['--role', '--dry-run', '--remember-key'],
     load: () => import('./init.js'),
   }],
   ['sync', {
