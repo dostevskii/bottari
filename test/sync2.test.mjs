@@ -213,6 +213,44 @@ test('the cloud keeps the current catalog and the one before it', async () => {
   assert.ok(objects.length < 12, `old objects are dropped (${objects.length} left)`);
 });
 
+const { loadState, saveState } = await import('../src/model/state.js');
+const erase = (home) => {
+  for (const d of ['.claude', '.codex', '.agents']) fs.rmSync(path.join(home, d), { recursive: true, force: true });
+};
+const head = async () => (await readMeta(await store())).meta.head;
+
+for (const [name, home] of [['source', WIN], ['receiver', LIN]]) {
+  test(`after a reset on the ${name}, sync brings the backup back and publishes nothing`, async () => {
+    await both();
+    const before = await cloudPaths();
+    const gen = await head();
+    erase(home);
+    process.env.BOTTARI_HOME = home;
+    saveState({ ...loadState(), afterReset: true });
+    const r = await syncAs(home);
+    assert.deepEqual([r.plan.upload, r.plan.removeRemote, r.plan.removeLocal], [[], [], []]);
+    const missing = before.filter((p) => p.startsWith('agents/skills/') && !has(home, '.' + p));
+    assert.deepEqual(missing, []);
+    assert.ok(before.some((p) => p.startsWith('agents/skills/')) && has(home, '.claude/CLAUDE.md'));
+    assert.equal(loadState().afterReset, false);
+    await syncAs(home); // the ordinary sync after it removes nothing either
+    assert.deepEqual(await cloudPaths(), before);
+    assert.equal(await head(), gen);
+  });
+}
+
+test('a source with nothing left does not empty the backup', async () => {
+  await both();
+  const before = await cloudPaths();
+  erase(WIN);
+  await assert.rejects(syncAs(WIN), /would empty the backup/);
+  assert.deepEqual(await cloudPaths(), before);
+  process.env.BOTTARI_HOME = WIN;
+  saveState({ ...loadState(), afterReset: true });
+  await syncAs(WIN);
+  assert.ok(has(WIN, '.claude/CLAUDE.md'));
+});
+
 test('a credential in a skill stops the sync', async () => {
   put(WIN, '.agents/skills/leaky/SKILL.md', `token: ghp_${'a1B2'.repeat(9)}\n`);
   await assert.rejects(syncAs(WIN));
