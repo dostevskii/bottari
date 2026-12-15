@@ -227,4 +227,12 @@ test('--dry-run changes nothing anywhere', async () => {
   assert.equal(drive.writes, before);
 });
 
+test('a catalog path that could climb out of its folder is refused', async () => {
+  const { assertSafePath } = await import('../src/core/sync.js');
+  for (const bad of ['agents/skills/../../x/SKILL.md', 'agents/skills/..\\..\\x', 'agents/skills//a', 'C:/x', 'agents/skills/./a', 'a\0b']) {
+    assert.throws(() => assertSafePath(bad), /Unsafe path/, bad);
+  }
+  assertSafePath('agents/skills/my.skill-1/scripts/run.sh');
+});
+
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

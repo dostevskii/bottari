@@ -33,6 +33,15 @@ const present = (p) => {
   try { fs.lstatSync(p); return true; } catch { return false; }
 };
 
+// A catalog path becomes a local path, and a skill name a folder to
+// delete: nothing that could climb out of its source folder is accepted,
+// even from a sealed catalog.
+const SEGMENT = /^[^\\/:\0]+$/;
+export function assertSafePath(logical) {
+  const ok = logical.split('/').every((seg) => SEGMENT.test(seg) && seg !== '.' && seg !== '..');
+  if (!ok) throw new Error(`Unsafe path in the cloud catalog, refusing to sync: ${JSON.stringify(logical)}`);
+}
+
 async function pool(items, n, fn) {
   const queue = [...items];
   await Promise.all(Array.from({ length: Math.min(n, queue.length) }, async () => {
@@ -59,7 +68,10 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
     const remoteEntries = head > 0
       ? parseManifest(unseal(await getManifestById(store, meta.headManifestId), dek).plain).entries
       : {};
-    const remote = hashesOf(remoteEntries);
+    for (const p of Object.keys(remoteEntries)) assertSafePath(p);
+    // only what v2 manages is compared; anything else in the catalog is left as it is
+    const managed = (p) => sources.some((s) => p === s.logical || (s.kind === 'dir' && p.startsWith(s.logical + '/')));
+    const remote = Object.fromEntries(Object.entries(hashesOf(remoteEntries)).filter(([p]) => managed(p)));
     // an empty store knows no history: a remembered list must not read as
     // "everything was removed over there"
     const lastSkills = head > 0 ? (state.skills ?? []) : [];
