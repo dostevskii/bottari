@@ -78,9 +78,15 @@ test('an unknown option is refused before the command runs', async () => {
   assert.match(sync.stderr, /unknown option: --dryrun/);
 
   // an option value form and a known option next to an unknown one
-  const prefer = await run(['sync', '--prefer=local', '--verbose']);
+  const prefer = await run(['sync', '--allow-finding=x', '--verbose']);
   assert.equal(prefer.code, 1);
   assert.match(prefer.stderr, /^unknown option: --verbose$/m, 'only the unknown one is named');
+});
+
+test('sync on a machine with no role stops before touching the cloud', async () => {
+  const r = await run(['sync']);
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /no role yet.*bottari init --role/);
 });
 
 test('resolve with nothing open says so and exits 0', async () => {

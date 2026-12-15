@@ -1,52 +1,45 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 John HB <producer@frwks.studio>
 //
-// First-run wizard. Signs in, looks at the cloud, and lays out what will
-// happen — flow A (this machine's data goes up for the first time) or
-// flow B (the cloud already has a bundle; merge this machine with it).
+// First run. One question — is this the machine the environment is made
+// on (source), or one that takes it over (receiver)? — then a sync.
 
-import { openCloud, obtainDek } from './context.js';
-import { performSync } from './sync.js';
+import { openCloud, obtainDek, V2_STORE } from './context.js';
+import { performSync2 } from './sync.js';
 import { askChoice } from './prompt.js';
+import { loadConfig, saveConfig } from '../model/config.js';
 import { log } from '../util/log.js';
 
 export default async function init(args) {
   const rememberKey = args.includes('--remember-key');
-  const yes = args.includes('--yes'); // scripted runs cannot answer prompts
-  log.out('bottari — signing in to Google Drive.');
-  const ctx = await openCloud();
-
-  if (!ctx.meta) {
-    log.out('');
-    log.out('No bundle in the cloud yet — this is a first start.');
-    log.out('This machine\'s skills and settings will be packed, encrypted and');
-    log.out('uploaded to the bottari folder of your Google Drive.');
-    log.out('Nothing leaves this machine unencrypted.');
-    if (!yes) {
-      const go = await askChoice('Proceed?', [
-        { key: 'y', label: 'upload' },
-        { key: 'n', label: 'quit' },
-      ]);
-      if (go === 'n') return 0;
-    }
-  } else {
-    log.out('');
-    log.out(`The cloud already has a bundle (generation ${ctx.meta.head}).`);
-    log.out('It will be downloaded, merged with this machine, and uploaded again.');
-    log.out('Anything that exists on only one side is always kept — nothing gets deleted.');
-    if (!yes) {
-      const go = await askChoice('Proceed?', [
-        { key: 'y', label: 'sync' },
-        { key: 'n', label: 'quit' },
-      ]);
-      if (go === 'n') return 0;
-    }
+  const arg = args.find((a) => a.startsWith('--role'));
+  let role = arg ? (arg.includes('=') ? arg.split('=')[1] : args[args.indexOf(arg) + 1]) : loadConfig().role;
+  if (!role) {
+    role = { s: 'source', r: 'receiver' }[await askChoice('What is this machine?', [
+      { key: 's', label: 'source — the environment is made here and published' },
+      { key: 'r', label: 'receiver — this machine takes the source\'s environment over' },
+    ])];
   }
-
+  if (role !== 'source' && role !== 'receiver') {
+    log.error(`--role must be source or receiver (got: ${role})`);
+    return 1;
+  }
+  log.out('bottari — signing in to Google Drive.');
+  const ctx = await openCloud({ store: V2_STORE });
+  if (!ctx.meta && role === 'receiver') {
+    log.error('Nothing in the cloud yet. Run `bottari init --role source` on the source machine first.');
+    return 1;
+  }
+  if (role === 'receiver') {
+    log.out('');
+    log.out('This machine will mirror the source: settings and instruction files are');
+    log.out('replaced, and files the source does not have are removed from the managed');
+    log.out('folders. What is replaced or removed is kept in ~/.bottari/previous.');
+  }
   const dek = await obtainDek(ctx, { rememberKey });
-  const r = await performSync(ctx, dek, {});
+  saveConfig({ ...loadConfig(), role });
+  await performSync2(ctx, dek, {});
   log.out('');
   log.out('From now on, `bottari sync` does all of this in one step.');
-  // 2: the sync landed, but conflicts wait for `bottari resolve`
-  return r.pending?.length ? 2 : 0;
+  return 0;
 }
