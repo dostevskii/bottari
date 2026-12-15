@@ -72,7 +72,7 @@ const manifest = {
   ],
   compatibility: {
     platforms: ['win32', 'darwin', 'linux'],
-    runtimes: { node: '>=20.0.0' },
+    runtimes: { node: '>=22.0.0' },
   },
 };
 fs.writeFileSync(path.join(staging, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

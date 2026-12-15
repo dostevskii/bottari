@@ -25,6 +25,7 @@ import { manifestAtGeneration, planRestore, fetchEntry, materialize } from '../c
 import { scanLocal } from '../core/snapshot.js';
 import { tinyDiff } from '../core/diff.js';
 import { machineContext } from '../transform/index.js';
+import { adoptSkills } from '../scan/adopt-skills.js';
 
 async function openContext() {
   const client = makeClient({ getAccessToken: () => getAccessToken({ interactive: false }) });
@@ -76,6 +77,7 @@ export const TOOLS = [
       }
       await acquireLock(ctx.store, profile.machineId, {});
       try {
+        adoptSkills();
         const r = await runSync({
           store: ctx.store, dek: ctx.dek, meta: ctx.meta, metaFileId: ctx.metaFileId,
           machineId: profile.machineId, io,

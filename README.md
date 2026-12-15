@@ -25,7 +25,7 @@ encrypted data ever leaves your computer.
 - **End-to-end encrypted.** The cloud holds one plaintext file (encryption
   parameters and a wrapped key). Forget your password and there is no way in —
   there is no back door.
-- **Zero dependencies.** Node.js 20+ and nothing else.
+- **Zero dependencies.** Node.js 22+ and nothing else.
 
 > **Status: 0.1.1.** In daily use across Windows, Linux and macOS. Early —
 > expect rough edges, and read [SECURITY.md](SECURITY.md) before trusting it
@@ -33,13 +33,13 @@ encrypted data ever leaves your computer.
 
 ## Install
 
-You need **Node.js 20 or newer** and a **Google account**. Check Node with
+You need **Node.js 22 or newer** and a **Google account**. Check Node with
 `node -v`; if it is missing or older, install it first (per-OS below).
 
 ### Windows
 
 ```powershell
-# 1) Node — skip if `node -v` already prints v20+
+# 1) Node — skip if `node -v` already prints v22+
 winget install OpenJS.NodeJS.LTS
 
 # 2) get bottari (pick one)
@@ -52,7 +52,7 @@ npm link          # makes `bottari` available everywhere (optional)
 ### macOS
 
 ```bash
-# 1) Node — skip if `node -v` already prints v20+
+# 1) Node — skip if `node -v` already prints v22+
 #    with Homebrew:
 brew install node
 #    or download the LTS .pkg from https://nodejs.org
@@ -66,9 +66,9 @@ npm link          # optional; or run `node bin/bottari.mjs` directly
 ### Linux
 
 ```bash
-# 1) Node 20+ — use your distro (examples)
+# 1) Node 22+ — use your distro (examples)
 #    Arch:   sudo pacman -S nodejs npm
-#    Debian/Ubuntu: sudo apt install nodejs npm   (check: node -v ≥ v20)
+#    Debian/Ubuntu: sudo apt install nodejs npm   (check: node -v ≥ v22)
 #    Fedora: sudo dnf install nodejs
 # 2) get bottari
 git clone https://github.com/dostevskii/bottari.git
@@ -136,9 +136,9 @@ Conflicts come back as a list; you choose, and the next sync applies it.
 
 | | example | how |
 |---|---|---|
-| assets | skills, CLAUDE.md, AGENTS.md, hooks | as-is |
+| assets | skills, CLAUDE.md, AGENTS.md, hooks, Claude Code agents / rules / commands / output styles / keybindings | as-is |
 | settings | settings.json, config.toml, MCP servers | machine-neutral form only; paths become placeholders, secrets move to your OS credential store |
-| session history | conversation `.jsonl` | 8 MB chunks, appends auto-merge |
+| session history | conversation `.jsonl` (and the `.jsonl.zst` Codex compresses old ones into) | 8 MB chunks, appends auto-merge |
 | projects | folders you register | shared by name, path per machine |
 
 Credential files (`.credentials.json`, `auth.json`, …) never leave your

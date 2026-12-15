@@ -17,7 +17,15 @@ import { TOOLS } from './tools.js';
 const require = createRequire(import.meta.url);
 const pkg = require('../../package.json');
 
-const PROTOCOL_VERSION = '2025-06-18';
+// Two eras of the protocol. Legacy revisions open with an initialize
+// handshake; from 2026-07-28 there is none — every request states its
+// version and the client's capabilities in _meta, and server/discover
+// says what this server speaks. A request without that _meta is legacy.
+const MODERN = '2026-07-28';
+const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const PROTOCOL_VERSION = '2025-06-18'; // offered to a legacy client asking for something else
+const META = 'io.modelcontextprotocol/';
+const TOOLS_TTL_MS = 60 * 60 * 1000; // the tool list only changes with a new release
 
 export function serve({ input = process.stdin, output = process.stdout } = {}) {
   const send = (obj) => output.write(JSON.stringify(obj) + '\n');
@@ -36,9 +44,43 @@ export function serve({ input = process.stdin, output = process.stdout } = {}) {
     }
     const { id, method, params } = msg;
 
+    const asked = params?._meta?.[META + 'protocolVersion'];
+    const modern = asked !== undefined;
+    if (modern && id !== undefined) {
+      if (asked !== MODERN) {
+        send({
+          jsonrpc: '2.0', id,
+          error: {
+            code: -32022, message: 'Unsupported protocol version',
+            data: { supported: [MODERN, ...LEGACY], requested: asked },
+          },
+        });
+        return;
+      }
+      if (typeof params._meta[META + 'clientCapabilities'] !== 'object') {
+        fail(id, -32602, `Missing _meta["${META}clientCapabilities"]`);
+        return;
+      }
+    }
+    // modern results say they are complete and who answered; legacy ones
+    // stay exactly as legacy clients have always seen them
+    const done = (result) => reply(id, modern
+      ? { resultType: 'complete', ...result, _meta: { [META + 'serverInfo']: { name: 'bottari', version: pkg.version } } }
+      : result);
+
+    if (method === 'server/discover') {
+      done({
+        supportedVersions: [MODERN, ...LEGACY],
+        capabilities: { tools: {} },
+        ttlMs: TOOLS_TTL_MS,
+        cacheScope: 'public',
+      });
+      return;
+    }
+
     if (method === 'initialize') {
       reply(id, {
-        protocolVersion: typeof params?.protocolVersion === 'string' ? params.protocolVersion : PROTOCOL_VERSION,
+        protocolVersion: LEGACY.includes(params?.protocolVersion) ? params.protocolVersion : PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'bottari', version: pkg.version },
       });
@@ -52,8 +94,9 @@ export function serve({ input = process.stdin, output = process.stdout } = {}) {
       return;
     }
     if (method === 'tools/list') {
-      reply(id, {
+      done({
         tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+        ...(modern ? { ttlMs: TOOLS_TTL_MS, cacheScope: 'public' } : {}),
       });
       return;
     }
@@ -65,9 +108,9 @@ export function serve({ input = process.stdin, output = process.stdout } = {}) {
       }
       try {
         const result = await tool.handler(params?.arguments ?? {});
-        reply(id, { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
+        done({ content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
       } catch (e) {
-        reply(id, { content: [{ type: 'text', text: 'error: ' + e.message }], isError: true });
+        done({ content: [{ type: 'text', text: 'error: ' + e.message }], isError: true });
       }
       return;
     }

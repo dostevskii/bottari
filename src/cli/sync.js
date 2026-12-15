@@ -8,6 +8,8 @@ import { acquireLock, releaseLock } from '../core/generation.js';
 import { loadProfile } from '../model/config.js';
 import { recordPending, resolutionFor } from '../core/conflicts.js';
 import { askChoice } from './prompt.js';
+import { adoptSkills } from '../scan/adopt-skills.js';
+import { noteVersionSkew } from './tools.js';
 import { log } from '../util/log.js';
 
 // "3 minutes ago" — coarse on purpose: the prompt needs the order of
@@ -120,6 +122,11 @@ export async function performSync(ctx, dek, { dryRun = false, force = false, pre
   const profile = loadProfile();
   if (!dryRun) await acquireLock(ctx.store, profile.machineId, { force });
   try {
+    if (!dryRun) {
+      for (const name of adoptSkills()) {
+        log.info(`skill '${name}' copied into ~/.agents/skills so it can travel.`);
+      }
+    }
     const r = await runSync({
       store: ctx.store,
       dek,
@@ -139,6 +146,7 @@ export async function performSync(ctx, dek, { dryRun = false, force = false, pre
         log.out(`  secrets: ${s.added} received · ${s.pushed} shared` +
           (s.rebuilt ? ` · ${s.rebuilt} config(s) rewritten with them` : ''));
       }
+      await noteVersionSkew(ctx, dek);
     }
     return r;
   } finally {

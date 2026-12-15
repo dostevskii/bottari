@@ -19,7 +19,7 @@ import { findCaseCollisions } from '../paths/normalize.js';
 import { machineContext } from '../transform/index.js';
 import { assertClean, loadAllowed, scanBuffer, redactText } from '../scan/secrets.js';
 import { tinyDiff } from './diff.js';
-import { resolveAppendOnly, lineUnion } from './jsonl.js';
+import { resolveAppendOnly, lineUnion, resolveCompressed, dropTwinRestores } from './jsonl.js';
 import { makeBar } from '../util/progress.js';
 import { newManifest, parseManifest, serializeManifest, hashesOf } from '../model/manifest.js';
 import { loadState, saveState } from '../model/state.js';
@@ -100,7 +100,7 @@ export async function runSync({
       log.warn(`paths differing only in case coexist (they collide on case-insensitive filesystems): ${c.paths.join(' <-> ')}`);
     }
 
-    const verdicts = decideAll(base, localHashes, remote);
+    const verdicts = dropTwinRestores(decideAll(base, localHashes, remote), base, localHashes, remote);
 
     const plan = { uploads: [], downloads: [], conflicts: [], pending: [] };
     for (const [p, v] of Object.entries(verdicts)) {
@@ -220,10 +220,12 @@ export async function runSync({
     const pendingDetails = [];
     for (const p of plan.conflicts.slice()) {
       const src = sourceFor(p);
-      if (src?.tier === 'D' && p.endsWith('.jsonl')) {
+      if (src?.tier === 'D' && /\.jsonl(\.zst)?$/.test(p)) {
         const remoteBuf = await download(p, remoteEntries[p]);
         const localBuf = fs.readFileSync(local.get(p).abs);
-        const auto = resolveAppendOnly(localBuf, remoteBuf);
+        const auto = p.endsWith('.zst')
+          ? resolveCompressed(localBuf, remoteBuf)
+          : resolveAppendOnly(localBuf, remoteBuf);
         if (auto?.action === 'take') {
           if (auto.side === 'a') {
             plan.uploads.push(p); // local is simply ahead
