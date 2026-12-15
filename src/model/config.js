@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 JUNG HWANGBO <dostevskii@gmail.com>
 //
-// config.json — what to sync (project folders, scope toggles).
+// config.json — what to sync (project folders, scope toggles) and, for v2,
+// this machine's role: 'source' publishes the environment, 'receiver' mirrors it.
 // profile.json — who this machine is (a random id, never the hostname).
 
 import fs from 'node:fs';

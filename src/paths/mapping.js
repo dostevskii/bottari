@@ -69,6 +69,13 @@ export function tierPSources() {
   }));
 }
 
+// v2: the environment only. Sessions and history stay where they were
+// made, projects travel by git, and a Codex automation is a schedule
+// bound to the machine it was set up on.
+export function v2Sources() {
+  return [...tierASources(), ...tierBSources()].filter((s) => s.logical !== 'codex/automations');
+}
+
 export function allSources() {
   return [...tierASources(), ...tierBSources(), ...tierDSources(), ...tierPSources()];
 }

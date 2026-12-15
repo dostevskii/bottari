@@ -417,8 +417,8 @@ function mirror(applied) {
 }
 
 // Shared bootstrap for CLI commands: what does the cloud currently hold?
-export async function fetchRemoteState(files) {
-  const store = await openStore(files);
+export async function fetchRemoteState(files, name) {
+  const store = await openStore(files, name);
   const { meta, fileId } = await readMeta(store);
   return { store, meta, metaFileId: fileId };
 }
