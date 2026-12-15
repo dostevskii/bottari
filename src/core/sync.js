@@ -60,6 +60,11 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
   const dirs = sources.filter((s) => s.kind === 'dir').map((s) => s.logical);
   const objKey = subkey(dek, 'objid');
   const state = loadState();
+  // `bottari reset` just emptied this machine: this run only takes the
+  // backup back. An emptied machine must never read as "everything was
+  // removed here" — on either role.
+  const restoring = state.afterReset === true;
+  if (restoring) log.info('After a reset: taking the backup back. Nothing is published this run.');
 
   for (let attempt = 1; attempt <= MAX_COMMIT_RETRIES; attempt++) {
     const head = meta.head ?? 0;
@@ -77,7 +82,7 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
     // "everything was removed over there"
     const lastSkills = head > 0 ? (state.skills ?? []) : [];
 
-    if (!dryRun) {
+    if (!dryRun && !restoring) {
       for (const name of adoptSkills(lastSkills)) {
         log.info(`skill '${name}' copied into ~/.agents/skills so it can travel.`);
       }
@@ -90,13 +95,19 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
 
     // A skill deleted from Claude Code's own folder is a removal too, even
     // though the canonical copy is still lying in ~/.agents/skills.
-    const dropped = lastSkills.filter((s) =>
+    const dropped = restoring ? [] : lastSkills.filter((s) =>
       (state.claudeSkills ?? []).includes(s) && !present(path.join(claudeSkills, s)));
     for (const p of Object.keys(localHashes)) {
       if (dropped.includes(skillOf(p))) delete localHashes[p];
     }
 
-    const plan = planSync({ role, local: localHashes, remote, lastSkills, dirs });
+    const plan = restoring
+      ? {
+        upload: [], removeLocal: [], removeRemote: [],
+        download: Object.keys(remote).filter((p) => localHashes[p] !== remote[p]).sort(),
+        skills: [...new Set(Object.keys(remote).map(skillOf).filter(Boolean))].sort(),
+      }
+      : planSync({ role, local: localHashes, remote, lastSkills, dirs });
     if (dryRun) return { dryRun: true, generation: head, plan };
 
     // ---- cloud first ----
@@ -141,6 +152,10 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
     });
     bar.finish();
     for (const p of plan.removeRemote) delete newEntries[p];
+    // whatever the reason, a run that would leave the backup with no files stops here
+    if (Object.keys(remoteEntries).length && !Object.keys(newEntries).length) {
+      throw new Error('This sync would empty the backup in the cloud — nothing on this machine is left to publish. Stopped; the backup is untouched.');
+    }
 
     let generation = head;
     if (plan.upload.length || plan.removeRemote.length) {
@@ -229,6 +244,7 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
     const { files: rescanned } = await scanLocal(sources, buildScanCache(local), { progress: false });
     saveState({
       ...state,
+      afterReset: false,
       skills: plan.skills,
       claudeSkills: plan.skills.filter((s) => present(path.join(claudeSkills, s))),
       scanCache: buildScanCache(rescanned),

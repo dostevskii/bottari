@@ -17,7 +17,7 @@ import { unwrapDek } from '../crypto/keys.js';
 import { getManifestById } from '../core/generation.js';
 import { parseManifest } from '../model/manifest.js';
 import { unseal } from '../crypto/envelope.js';
-import { loadConfig } from '../model/config.js';
+import { loadState, saveState } from '../model/state.js';
 import { homeDir } from '../util/fs.js';
 import { log } from '../util/log.js';
 
@@ -85,7 +85,7 @@ function resetStoreApp(name) {
 const realIo = { confirm: ask, password: askHidden, running: runningPrograms, resetApp: resetStoreApp };
 
 export async function runReset({
-  meta, entryCount = async () => 0, groups = GROUPS, dryRun = false, role = null,
+  meta, entryCount = async () => 0, groups = GROUPS, dryRun = false,
   home = homeDir(), platform = process.platform, io = realIo,
 }) {
   if (!meta || !(meta.head > 0)) {
@@ -111,10 +111,6 @@ export async function runReset({
   log.out('');
   log.out('* Everything listed above is ERASED FOR GOOD. There is no copy and no undo.');
   log.out('* Sign-ins, sessions, history, settings, skills and plugins all go.');
-  if (role === 'source') {
-    log.out('* This machine is the SOURCE. A `bottari sync` after this publishes the empty');
-    log.out('  environment, and every receiver is emptied too.');
-  }
   if ((await io.confirm('Erase all of it? (y/n) ')).toLowerCase() !== 'y') {
     log.out('Nothing was erased.');
     return { removed: [], failed: [] };
@@ -149,9 +145,12 @@ export async function runReset({
       failed.push(`Windows Store app data: ${a} — ${e.message.split('\n')[0]}`);
     }
   }
+  // the next sync must take the backup back, never publish the emptiness
+  if (removed.length) saveState({ ...loadState(), afterReset: true });
   log.out('');
   log.out(`reset — erased ${removed.length}, failed ${failed.length}`);
   for (const f of failed) log.warn(`not erased: ${f}`);
+  log.out('The next `bottari sync` brings the backup back and publishes nothing.');
   return { removed, failed };
 }
 
@@ -164,7 +163,7 @@ export default async function reset(args) {
     entryCount: async (dek) => Object.keys(
       parseManifest(unseal(await getManifestById(ctx.store, ctx.meta.headManifestId), dek).plain).entries,
     ).length,
-    dryRun: args.includes('--dry-run'), role: loadConfig().role,
+    dryRun: args.includes('--dry-run'),
   });
   return r.failed?.length ? 1 : 0;
 }

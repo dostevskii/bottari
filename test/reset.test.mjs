@@ -49,6 +49,8 @@ test('with y and the right password, exactly the listed things go', async () => 
   assert.deepEqual(left(h, GONE), []);
   assert.deepEqual(left(h, KEEP), KEEP);
   assert.equal(r.failed.length, 0);
+  const { loadState } = await import('../src/model/state.js');
+  assert.equal(loadState().afterReset, true, 'the next sync is told to restore');
 });
 
 test('no sync data in the cloud: refused before anything is asked', async () => {
