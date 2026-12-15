@@ -31,7 +31,8 @@ const PATTERNS = [
   { kind: 'google-oauth-refresh', re: /(?<![A-Za-z0-9/])1\/\/[A-Za-z0-9_-]{20,}/g },
   { kind: 'bearer-jwt', re: /Bearer\s+eyJ[A-Za-z0-9_-]{15,}/g },
   { kind: 'private-key-block', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
-  { kind: 'authorization-header', re: /"Authorization"\s*:\s*"(?!\$\{BOTTARI_SECRET:)[^"]{12,}"/g },
+  // A value that is only an environment reference ("Bearer ${MY_TOKEN}") holds no secret.
+  { kind: 'authorization-header', re: /"Authorization"\s*:\s*"(?!\$\{BOTTARI_SECRET:)(?!(?:Bearer\s+)?\$\{\w+\}")[^"]{12,}"/g },
 ];
 
 // Files whose whole purpose is holding credentials: refused by name, no

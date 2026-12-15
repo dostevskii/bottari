@@ -84,3 +84,9 @@ test('credential files are refused by name alone', () => {
   }
   assert.ok(!isForbiddenName('settings.json'));
 });
+
+test('an Authorization header that only names an environment variable is not a secret', async () => {
+  const { scanBuffer } = await import('../src/scan/secrets.js');
+  assert.equal(scanBuffer(Buffer.from('"headers": { "Authorization": "Bearer ${MY_TOKEN}" }')).length, 0);
+  assert.equal(scanBuffer(Buffer.from('"Authorization": "Bearer ${MY_TOKEN}abcdefghijkl"')).length, 1);
+});

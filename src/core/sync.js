@@ -25,6 +25,7 @@ import { seal, unseal } from '../crypto/envelope.js';
 import { subkey, objectId } from '../crypto/keys.js';
 import { homeDir } from '../util/fs.js';
 import { log } from '../util/log.js';
+import { makeBar } from '../util/progress.js';
 
 const MAX_COMMIT_RETRIES = 3;
 const CHUNK_SIZE = 8 * 1024 * 1024;
@@ -102,6 +103,7 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
     const objectsIndex = await listObjects(store);
     const newEntries = { ...remoteEntries };
     const allowed = loadAllowed();
+    const bar = makeBar('upload', plan.upload.reduce((n, p) => n + local.get(p).size, 0), { min: 1024 * 1024 });
     await pool(plan.upload, 4, async (p) => {
       const f = local.get(p);
       const oids = [];
@@ -115,6 +117,7 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
         const oid = objectId(objKey, crypto.createHash('sha256').update(piece).digest('hex'));
         await putObject(store, oid, seal(piece, dek, { oid, gzip: true }), objectsIndex);
         oids.push(oid);
+        bar.tick(piece.length);
       };
       if (f.packed) {
         await put(f.packed);
@@ -136,6 +139,7 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
         tier: sourceFor(p)?.tier ?? 'A', objects: oids, gzip: true,
       };
     });
+    bar.finish();
     for (const p of plan.removeRemote) delete newEntries[p];
 
     let generation = head;
