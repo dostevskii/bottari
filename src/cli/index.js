@@ -26,6 +26,12 @@ const COMMANDS = new Map([
     options: ['--dry-run', '--remember-key', '--force-unlock', '--allow-finding'],
     load: () => import('./sync.js'),
   }],
+  ['reset', {
+    summary: 'erase the Claude Code, Claude desktop and GPT environments back to a fresh install (asks y/n and the password)',
+    usage: 'bottari reset [--claude-code] [--claude-desktop] [--gpt] [--dry-run]',
+    options: ['--claude-code', '--claude-desktop', '--gpt', '--dry-run'],
+    load: () => import('./reset.js'),
+  }],
   ['resolve', {
     summary: 'answer the conflicts a sync left open (no terminal to ask at, or the desktop app)',
     usage: 'bottari resolve',
