@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 JUNG HWANGBO <dostevskii@gmail.com>
 
-import { openCloud, obtainDek } from './context.js';
+import { openCloud, obtainDek, V2_STORE } from './context.js';
 import { runSync } from '../core/orchestrator.js';
+import { runSync2 } from '../core/sync.js';
 import { syncSecrets } from '../core/secret-sync.js';
 import { acquireLock, releaseLock } from '../core/generation.js';
-import { loadProfile } from '../model/config.js';
+import { loadProfile, loadConfig } from '../model/config.js';
 import { recordPending, resolutionFor } from '../core/conflicts.js';
 import { askChoice } from './prompt.js';
 import { adoptSkills } from '../scan/adopt-skills.js';
@@ -154,6 +155,48 @@ export async function performSync(ctx, dek, { dryRun = false, force = false, pre
   }
 }
 
+// ---- v2 ----
+
+function report2(r) {
+  const p = r.plan;
+  const rows = [['up', p.upload], ['down', p.download], ['remove', p.removeLocal], ['unpublish', p.removeRemote]];
+  if (r.dryRun) {
+    log.out(`[preview] current generation ${r.generation}`);
+    for (const [label, list] of rows) for (const x of list) log.out(`  ${label.padEnd(9)} ${x}`);
+    if (rows.every(([, list]) => !list.length)) log.out('  nothing to do — both sides agree.');
+    return;
+  }
+  log.out('');
+  log.out(`synced — generation ${r.generation}`);
+  log.out('  ' + rows.map(([label, list]) => `${label} ${list.length}`).join(' · '));
+  if (p.download.length || p.removeLocal.length) {
+    log.out('  what this run replaced or removed here is in ~/.bottari/previous');
+  }
+}
+
+export async function performSync2(ctx, dek, { dryRun = false, force = false } = {}) {
+  const profile = loadProfile();
+  if (!dryRun) await acquireLock(ctx.store, profile.machineId, { force });
+  try {
+    const r = await runSync2({
+      store: ctx.store, dek, meta: ctx.meta, metaFileId: ctx.metaFileId,
+      machineId: profile.machineId, role: loadConfig().role, dryRun,
+    });
+    report2(r);
+    if (!dryRun) {
+      const s = await syncSecrets(ctx.store, ctx.files, dek, r.meta);
+      if (s && (s.added || s.pushed)) {
+        log.out(`  secrets: ${s.added} received · ${s.pushed} shared` +
+          (s.rebuilt ? ` · ${s.rebuilt} config(s) rewritten with them` : ''));
+      }
+      await noteVersionSkew(ctx, dek);
+    }
+    return r;
+  } finally {
+    if (!dryRun) await releaseLock(ctx.store);
+  }
+}
+
 export default async function sync(args) {
   const dryRun = args.includes('--dry-run');
   const force = args.includes('--force-unlock');
@@ -165,21 +208,16 @@ export default async function sync(args) {
       log.out(`fingerprint allowed: ${args[i]}`);
     }
   }
-  const preferArg = args.find((a) => a.startsWith('--prefer'));
-  const prefer = preferArg
-    ? (preferArg.includes('=') ? preferArg.split('=')[1] : args[args.indexOf(preferArg) + 1])
-    : null;
-  if (prefer && !['local', 'remote', 'both'].includes(prefer)) {
-    log.error(`--prefer must be local, remote or both (got: ${prefer})`);
+  if (!loadConfig().role) {
+    log.error('This machine has no role yet. Start with `bottari init --role source` (or receiver).');
     return 1;
   }
-  const ctx = await openCloud();
+  const ctx = await openCloud({ store: V2_STORE });
   if (!ctx.meta) {
     log.error('No bundle in the cloud yet. Start with `bottari init`.');
     return 1;
   }
   const dek = await obtainDek(ctx, { rememberKey });
-  const r = await performSync(ctx, dek, { dryRun, force, prefer });
-  // 2: the sync landed, but conflicts wait for `bottari resolve`
-  return r.pending?.length ? 2 : 0;
+  await performSync2(ctx, dek, { dryRun, force });
+  return 0;
 }

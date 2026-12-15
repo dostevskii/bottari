@@ -15,15 +15,15 @@ const pkg = require('../../package.json');
 // can never run the very sync it was meant to modify.
 const COMMANDS = new Map([
   ['init', {
-    summary: 'first run: looks at the cloud and walks you through upload or merge',
-    usage: 'bottari init [--remember-key] [--yes]',
-    options: ['--remember-key', '--yes'],
+    summary: 'first run: gives this machine its role (source publishes, receiver mirrors) and syncs',
+    usage: 'bottari init [--role source|receiver] [--remember-key]',
+    options: ['--role', '--remember-key'],
     load: () => import('./init.js'),
   }],
   ['sync', {
-    summary: 'synchronize (--dry-run, --prefer local|remote for scripted runs, --remember-key)',
-    usage: 'bottari sync [--dry-run] [--prefer local|remote|both] [--remember-key] [--force-unlock] [--allow-finding <fingerprint>]',
-    options: ['--dry-run', '--prefer', '--remember-key', '--force-unlock', '--allow-finding'],
+    summary: 'synchronize the environment (--dry-run to preview, --remember-key)',
+    usage: 'bottari sync [--dry-run] [--remember-key] [--force-unlock] [--allow-finding <fingerprint>]',
+    options: ['--dry-run', '--remember-key', '--force-unlock', '--allow-finding'],
     load: () => import('./sync.js'),
   }],
   ['resolve', {
