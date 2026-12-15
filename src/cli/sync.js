@@ -174,13 +174,13 @@ function report2(r) {
   }
 }
 
-export async function performSync2(ctx, dek, { dryRun = false, force = false } = {}) {
+export async function performSync2(ctx, dek, { dryRun = false, force = false, role = loadConfig().role } = {}) {
   const profile = loadProfile();
   if (!dryRun) await acquireLock(ctx.store, profile.machineId, { force });
   try {
     const r = await runSync2({
       store: ctx.store, dek, meta: ctx.meta, metaFileId: ctx.metaFileId,
-      machineId: profile.machineId, role: loadConfig().role, dryRun,
+      machineId: profile.machineId, role, dryRun,
     });
     report2(r);
     if (!dryRun) {
