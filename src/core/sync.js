@@ -208,14 +208,17 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
     };
 
     const ctx = machineContext();
+    const dbar = makeBar('download', plan.download.reduce((n, p) => n + (remoteEntries[p].size || 0), 0), { min: 1024 * 1024 });
     await pool(plan.download, 4, async (p) => {
       const buf = await fetchEntry(store, dek, remoteEntries[p], objectsIndex, p);
+      dbar.tick(remoteEntries[p].size || 0);
       const abs = logicalToLocal(p);
       if (abs) backup(abs, p);
       if (!(await materialize(p, remoteEntries[p], buf, { ctx }))) {
         log.warn(`no place for this path on this machine, not downloading: ${p}`);
       }
     });
+    dbar.finish();
     for (const p of plan.removeLocal) remove(p);
     for (const [p] of local) {
       if (dropped.includes(skillOf(p))) remove(p);
