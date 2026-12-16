@@ -47,12 +47,15 @@ folder (`bottari-v2`) and key on Drive. The model is in `docs/SYNC-MODEL.md`.
 - The secret scanner stopped an upload on `"Authorization": "Bearer
   ${MY_TOKEN}"`. A value that only names an environment variable is not a
   credential.
+- On Linux a working keyring was never used. bottari probed it with
+  `secret-tool --version`, which 0.21.7 does not have, so every keyring
+  looked absent and secrets went into `~/.bottari/vault.plain.json`. The
+  keyring is now asked directly, and values already in that file move into
+  the keyring on the next run; the file is then removed. 0.1.x (the `main`
+  branch) still has the old probe.
 
 ### Known issues
 
-- On Linux, `secret-tool` 0.21.7 has no `--version`, so bottari decides
-  there is no keyring and keeps secrets in `~/.bottari/vault.plain.json`
-  (0600) even when one is running. Also present in 0.1.x.
 - `status`, `restore`, `generations`, `prune`, `resolve`, `projects`,
   `secrets sync`, `doctor` and `mcp` still act on the 0.1.x bundle.
 
