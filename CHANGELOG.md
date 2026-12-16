@@ -55,6 +55,7 @@ folder (`bottari-v2`) and key on Drive. The model is in `docs/SYNC-MODEL.md`.
   trust entries, marketplaces whose source is a `\\?\` path, and the
   plugins enabled from those no longer travel.
 - **An MCP server kept on its machine is named on the others.** The
+- Three switches Claude Code keeps in `~/.claude.json` (`showSpinnerTree`, `autoConnectIde`, `diffSidebarOpen`) now travel, so what is off on the source is off on a receiver.
   receiver says which servers it did not get instead of staying silent.
 
 - The secret scanner stopped an upload on `"Authorization": "Bearer
