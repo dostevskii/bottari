@@ -3,11 +3,66 @@
 All notable changes to this project are documented here. This project
 follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [Unreleased] — v2 (`v2-redesign` branch)
 
-Catching up with three months of Claude Code, Codex and MCP changes.
+A redesign. One idea is kept: the CLI environment made on one machine is
+picked up as-is on another. v2 does not read 0.1.x bundles and keeps its own
+folder (`bottari-v2`) and key on Drive. The model is in `docs/SYNC-MODEL.md`.
+
+### Changed
+
+- **Roles replace merging.** A machine is a *source* (publishes) or a
+  *receiver* (mirrors), chosen once with `bottari init --role`. There is no
+  three-way merge and no conflict prompt.
+- **Deletions travel.** What the source removes is removed from the cloud
+  and from receivers. A receiver keeps what a sync replaced or removed in
+  `~/.bottari/previous`, one run deep.
+- **Skills travel both ways.** A skill added or removed on any machine is
+  added or removed everywhere. The same skill changed on both: source wins.
+- The cloud keeps the current catalog and the one before it, not a chain of
+  generations.
+
+### Added
+
+- `bottari init --dry-run`: see what a machine would take on before it
+  commits to a role.
+- `bottari reset`: erase the Claude Code, Claude desktop app and
+  Codex/ChatGPT data back to a fresh install (`--claude-code`,
+  `--claude-desktop`, `--gpt`, `--dry-run`). It needs a non-empty backup
+  on Drive, refuses while those programs run, warns, asks y/n and asks for
+  the password.
+- After a reset the next sync only downloads, on a source too. A sync that
+  would leave the cloud empty stops before changing anything.
+- Progress bars for upload and download.
+- A catalog path that points outside its folder is refused.
+
+### Removed from the sync
+
+- Session history, project folders and Codex automations no longer travel.
+- Secret syncing (`secrets sync`) is not part of a v2 sync; tokens stay on
+  the machine that holds them.
 
 ### Fixed
+
+- The secret scanner stopped an upload on `"Authorization": "Bearer
+  ${MY_TOKEN}"`. A value that only names an environment variable is not a
+  credential.
+
+### Known issues
+
+- On Linux, `secret-tool` 0.21.7 has no `--version`, so bottari decides
+  there is no keyring and keeps secrets in `~/.bottari/vault.plain.json`
+  (0600) even when one is running. Also present in 0.1.x.
+- `status`, `restore`, `generations`, `prune`, `resolve`, `projects`,
+  `secrets sync`, `doctor` and `mcp` still act on the 0.1.x bundle.
+
+### Before the redesign
+
+Catching up with three months of Claude Code, Codex and MCP changes. The
+session and MCP-server items below concern 0.1.x code paths that a v2 sync
+no longer uses.
+
+#### Fixed
 
 - Codex now compresses a session that has been cold for a week
   (`X.jsonl` → `X.jsonl.zst`) and removes the plain file. bottari used to
@@ -15,7 +70,7 @@ Catching up with three months of Claude Code, Codex and MCP changes.
   leaving each session twice on every machine. Inside the Codex session
   folders the form Codex removed is no longer restored while the other
   form is present and the cloud copy has not changed. This is the one
-  exception to "deletions never propagate"; see `docs/SYNC-MODEL.md`.
+  exception to "deletions never propagate"; see `docs/SYNC-MODEL-0.1.md`.
 - The same session compressed on two machines no longer ends in a
   conflict prompt: the contents are compared, not the compressed bytes.
 - Skills written straight into `~/.claude/skills` or `~/.codex/skills`
@@ -27,7 +82,7 @@ Catching up with three months of Claude Code, Codex and MCP changes.
 - The secret scanner missed GitHub fine-grained tokens (`github_pat_`),
   Hugging Face tokens, Google access tokens and AWS access key ids.
 
-### Added
+#### Added
 
 - Claude Code's user-level `agents`, `rules`, `commands`,
   `output-styles` and `keybindings.json` are synced.
@@ -38,7 +93,7 @@ Catching up with three months of Claude Code, Codex and MCP changes.
   Code version: an older one can skip a `settings.json` a newer one
   wrote. Each machine's tool record is now kept current by `sync`.
 
-### Changed
+#### Changed
 
 - Node.js 22 or newer is required. Node 20 reached end of life in
   April 2026.

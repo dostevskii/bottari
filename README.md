@@ -146,15 +146,16 @@ and nothing is published, on a source as well as on a receiver.
 | `bottari init [--role source\|receiver]` | first run: give this machine its role and sync (`--dry-run` to preview) |
 | `bottari sync` | synchronize (`--dry-run` to preview) |
 | `bottari reset` | erase the tool environments back to a fresh install |
+| `bottari secrets set <name>` | fill a token that was split out of a settings file (tokens do not travel) |
 | `bottari login` / `logout` | sign in / out of Google Drive |
 
 Every command answers `--help`. An option a command does not know is
 refused rather than ignored.
 
 The other commands in `--help` (`status`, `restore`, `generations`, `prune`,
-`resolve`, `projects`, `tools`, `secrets`, `doctor`, `mcp`) are from 0.1.x.
-They still act on the old 0.1.x bundle, not on v2, and are being removed or
-rebuilt.
+`resolve`, `projects`, `tools`, `secrets sync`, `doctor`, `mcp`) are from
+0.1.x. They still act on the old 0.1.x bundle, not on v2, and are being
+removed or rebuilt.
 
 ## Google account
 
@@ -171,7 +172,7 @@ register your own client and set `BOTTARI_CLIENT_ID` / `BOTTARI_CLIENT_SECRET`.
 ## Security
 
 Encryption design and threat model: [SECURITY.md](SECURITY.md).
-[docs/SYNC-MODEL.md](docs/SYNC-MODEL.md) describes the 0.1.x sync model, not v2.
+The sync model is defined in [docs/SYNC-MODEL.md](docs/SYNC-MODEL.md).
 
 ## License
 

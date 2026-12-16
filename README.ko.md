@@ -138,12 +138,13 @@ bottari reset
 | `bottari init [--role source\|receiver]` | 첫 실행. 이 컴퓨터의 역할을 정하고 싱크합니다 (`--dry-run`으로 미리 보기) |
 | `bottari sync` | 싱크 (`--dry-run`으로 미리 보기) |
 | `bottari reset` | 도구 환경을 처음 설치한 상태로 지웁니다 |
+| `bottari secrets set <이름>` | 설정 파일에서 떼어 낸 토큰을 채웁니다 (토큰은 옮기지 않습니다) |
 | `bottari login` / `logout` | Google Drive 로그인 / 로그아웃 |
 
 모든 명령은 `--help`에 답합니다. 명령이 모르는 옵션은 무시하지 않고 거부합니다.
 
 `--help`에 나오는 나머지 명령(`status`, `restore`, `generations`, `prune`,
-`resolve`, `projects`, `tools`, `secrets`, `doctor`, `mcp`)은 0.1.x의 것입니다.
+`resolve`, `projects`, `tools`, `secrets sync`, `doctor`, `mcp`)은 0.1.x의 것입니다.
 아직 v2가 아니라 예전 0.1.x 보따리에 작동하며, 없애거나 다시 만드는 중입니다.
 
 ## Google 계정
@@ -161,7 +162,7 @@ bottari를 식별할 뿐, 사용자를 식별하지 않습니다. 포크해서 �
 ## 보안
 
 암호화 설계와 위협 모델: [SECURITY.md](SECURITY.md).
-[docs/SYNC-MODEL.md](docs/SYNC-MODEL.md)는 v2가 아니라 0.1.x의 싱크 모델을 설명합니다.
+싱크 모델의 정의는 [docs/SYNC-MODEL.md](docs/SYNC-MODEL.md)에 있습니다.
 
 ## 라이선스
 
