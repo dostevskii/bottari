@@ -2,20 +2,22 @@
 // Copyright (C) 2026 John HB <producer@frwks.studio>
 //
 // Linux secret storage via secret-tool (libsecret). The value goes in on
-// stdin, never argv. A headless box without a keyring daemon fails here;
-// keychain/index.js then falls back to the warned 0600 file store.
+// stdin, never argv. A box without secret-tool or without a keyring
+// daemon is not available(); keychain/index.js then falls back to the
+// warned 0600 file store.
 
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 
 const ATTRS = (name) => ['service', 'bottari', 'key', name];
 
-export function available() {
-  try {
-    execFileSync('secret-tool', ['--version'], { stdio: ['ignore', 'ignore', 'ignore'] });
-    return true;
-  } catch {
-    return false;
-  }
+// Asks the keyring itself, with a lookup for a key that is never stored:
+// a working keyring answers 0, or 1 with nothing on stderr (not found).
+// `secret-tool --version` cannot be the probe — 0.21.7 has no such option
+// and exits 2, which made every keyring look absent.
+export function available(run = spawnSync) {
+  const r = run('secret-tool', ['lookup', ...ATTRS('__probe__')], { encoding: 'utf8' });
+  if (r.error) return false;
+  return r.status === 0 || (r.status === 1 && !r.stderr?.trim());
 }
 
 export function set(name, value) {

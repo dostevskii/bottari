@@ -41,14 +41,15 @@
    `up 0 · down 274 · remove 0 · unpublish 0`, 클라우드는 1번 그대로. Windows
    전용 MCP 서버 하나는 꺼진 채로 넘어갔다
 
-**상태:** 테스트 185개 통과. 버전은 아직 0.1.1이다.
+**상태:** 테스트 187개 통과. 버전은 아직 0.1.1이다.
 
 알려진 문제와 한계:
 
 - **Linux에서 키링이 있는데도 평문 파일을 쓴다.** `secret-tool 0.21.7`에는
   `--version`이 없는데 `available()`이 그것으로 키링을 확인한다. 그래서 늘
   "없음"으로 보고 `~/.bottari/vault.plain.json`에 둔다. 0.1.x에도 같은 코드가
-  있다. 이 항목을 쓰는 시점에 고치는 중이다
+  있다. 같은 날 고쳤다: 키링에 직접 물어보고(없는 키를 조회), 평문 파일에 있던
+  값은 다음 실행 때 키링으로 옮긴 뒤 파일을 지운다. Linux 실기기 확인은 아직이다
 - `status`, `restore`, `generations`, `prune`, `resolve`, `projects`,
   `secrets sync`, `doctor`, `mcp`는 아직 0.1.x 보따리에 작동한다
 - macOS, 받는 쪽이 둘 이상인 구성은 v2에서 돌려 보지 않았다

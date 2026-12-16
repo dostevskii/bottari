@@ -35,3 +35,31 @@ test('platform backend roundtrip (real DPAPI on Windows)', { skip: process.platf
   win.remove('bottari-selftest');
   assert.equal(win.get('bottari-selftest'), null);
 });
+
+test('linux: the keyring is asked directly, not through --version', async () => {
+  const { available } = await import('../src/keychain/linux.js');
+  const says = (r) => available(() => r);
+  assert.equal(says({ status: 0, stdout: '', stderr: '' }), true);
+  assert.equal(says({ status: 1, stdout: '', stderr: '' }), true, 'not found is a working keyring');
+  assert.equal(says({ status: 2, stdout: '', stderr: 'usage: secret-tool ...' }), false);
+  assert.equal(says({ status: 1, stderr: 'Cannot autolaunch D-Bus without X11 $DISPLAY' }), false);
+  assert.equal(says({ error: Object.assign(new Error('spawn'), { code: 'ENOENT' }) }), false);
+});
+
+test('plaintext secrets move into a keyring that is found later', async () => {
+  const kc = await import('../src/keychain/index.js');
+  const file = path.join(process.env.BOTTARI_HOME, '.bottari', 'vault.plain.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ 'a': '1', 'secret:b': '2' }));
+  const kept = {};
+  assert.equal(kc.migrateFallback({ set: (n, v) => { kept[n] = v; } }), 2);
+  assert.deepEqual(kept, { 'a': '1', 'secret:b': '2' });
+  assert.ok(!fs.existsSync(file), 'the plaintext file is gone');
+
+  // a keyring that refuses: nothing is lost
+  fs.writeFileSync(file, JSON.stringify({ a: '1' }));
+  assert.equal(kc.migrateFallback({ set: () => { throw new Error('locked'); } }), 0);
+  assert.ok(fs.existsSync(file));
+  fs.rmSync(file);
+  assert.equal(kc.migrateFallback({ set: () => {} }), 0, 'no file, nothing to do');
+});

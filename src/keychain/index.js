@@ -37,6 +37,22 @@ const fileStore = {
 let backend = null;
 let warnedFallback = false;
 
+// Values an earlier run left in the plaintext file move into the keyring
+// that is now found; the file goes only once every value is stored.
+export function migrateFallback(store) {
+  let vault;
+  try { vault = JSON.parse(fs.readFileSync(FALLBACK(), 'utf8')); } catch { return 0; }
+  try {
+    for (const [name, value] of Object.entries(vault)) store.set(name, value);
+  } catch (e) {
+    log.warn(`Could not move the plaintext secrets into the keyring (${e.message}). The file stays: ${FALLBACK()}`);
+    return 0;
+  }
+  fs.rmSync(FALLBACK(), { force: true });
+  log.info(`${Object.keys(vault).length} secret(s) moved from the plaintext file into the keyring; the file is removed.`);
+  return Object.keys(vault).length;
+}
+
 async function pick() {
   if (backend) return backend;
   if (process.env.BOTTARI_KEYCHAIN === 'file') {
@@ -48,6 +64,7 @@ async function pick() {
   } else {
     const linux = await import('./linux.js');
     backend = linux.available() ? linux : fileStore;
+    if (backend === linux) migrateFallback(linux);
   }
   if (backend === fileStore && !warnedFallback) {
     warnedFallback = true;
