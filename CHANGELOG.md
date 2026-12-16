@@ -44,6 +44,19 @@ folder (`bottari-v2`) and key on Drive. The model is in `docs/SYNC-MODEL.md`.
 
 ### Fixed
 
+- **A settings file a receiver was given is no longer downloaded on every
+  run.** Rendered for the receiving machine, it packed back into other
+  bytes than the cloud holds, so each sync fetched it again and replaced
+  the one-run-deep backup. The machine now remembers what it wrote.
+- **A hook command's script path arrives whole.** A Windows path quoted
+  inside a command is escaped twice in JSON; only the home part was
+  rewritten, and the hook silently did nothing on Linux.
+- **Codex `config.toml`: machine-only parts stay home.** `[projects.…]`
+  trust entries, marketplaces whose source is a `\\?\` path, and the
+  plugins enabled from those no longer travel.
+- **An MCP server kept on its machine is named on the others.** The
+  receiver says which servers it did not get instead of staying silent.
+
 - The secret scanner stopped an upload on `"Authorization": "Bearer
   ${MY_TOKEN}"`. A value that only names an environment variable is not a
   credential.

@@ -66,8 +66,11 @@ export function shrink(text, { home = homeDir(), projects = {} } = {}) {
 // brackets, but also ; : and the start of another placeholder. A
 // PATH-style list ("<a>;${BOTTARI_HOME}\b") used to be swallowed whole,
 // leaving the second placeholder unexpanded in the restored file.
+// A separator is any run of backslashes: a Windows path quoted inside a
+// hook command sits in JSON escaped twice (four backslashes per hop), and
+// left unexpanded it named a file no Linux machine has.
 const PLACEHOLDER_WITH_TAIL =
-  /\$\{BOTTARI_(HOME|PROJECT:[A-Za-z0-9._-]+)\}((?:(?:\\\\|[\\/])[^"'\\/\][}{$;,\r\n]+)*)/g;
+  /\$\{BOTTARI_(HOME|PROJECT:[A-Za-z0-9._-]+)\}((?:(?:\\+|\/)[^"'\\/\][}{$;,\r\n]+)*)/g;
 
 export function expand(text, { home = homeDir(), projects = {}, style = 'slash' } = {}) {
   const render = (p) => {

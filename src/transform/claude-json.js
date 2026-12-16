@@ -12,6 +12,9 @@
 //   - a Windows-only command (.exe, drive-letter path that cannot shrink)
 //     marks the server os:["win32"], and other OSes skip it on restore
 //     instead of inheriting a dead server
+//   - a server tied to a path outside the home folder stays on this
+//     machine; only its name travels, so the other machine can say that it
+//     is missing
 
 import { shrink, expand, hasAbsolutePath } from '../paths/placeholders.js';
 import { getSecret, setSecret } from '../keychain/index.js';
@@ -57,8 +60,12 @@ export async function pack(raw, ctx) {
     const packed = await packServer(name, def, ctx);
     // still tied to a path outside this user's home? then it cannot mean
     // anything on another machine — keep the server local
-    if (hasAbsolutePath(JSON.stringify(packed))) overlay[name] = def;
-    else shared[name] = packed;
+    if (hasAbsolutePath(JSON.stringify(packed))) {
+      overlay[name] = def;
+      shared[name] = { _bottari: { local: true } };
+    } else {
+      shared[name] = packed;
+    }
   }
   return {
     shared: Buffer.from(JSON.stringify({ mcpServers: shared }, null, 2) + '\n', 'utf8'),
@@ -90,6 +97,12 @@ export async function unpack(sharedBuf, { overlay, ctx, currentRaw }) {
   const missing = [];
   const platform = ctx.platform ?? process.platform;
   for (const [name, def] of Object.entries(shared.mcpServers ?? {})) {
+    if (def._bottari?.local) {
+      if (!overlay?.mcpServers?.[name]) {
+        log.info(`MCP server '${name}' runs from a path on the source machine and stays off this machine.`);
+      }
+      continue;
+    }
     const osList = def._bottari?.os;
     if (osList && !osList.includes(platform)) {
       log.info(`MCP server '${name}' is ${osList.join('/')}-only and stays off this machine.`);
