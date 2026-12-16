@@ -159,11 +159,13 @@ const CODEX_FIXTURE = [
 test('codex config: windows/foreign sections stay home, the rest shrinks', async () => {
   const { shared, overlay } = await codexConfig.pack(B(CODEX_FIXTURE), WIN);
   const text = shared.toString();
-  assert.ok(text.includes("[projects.'${BOTTARI_HOME}\\proj-one']"));
+  assert.ok(text.includes('[mcp_servers.local]'));
+  assert.ok(!text.includes('[projects'), 'which folders a machine trusts stays its own business');
   assert.ok(!text.includes('[windows]') && !text.includes('D:'));
-  assert.equal(overlay.sections.length, 2);
-  assert.ok(overlay.sections[0].startsWith('[windows]'));
-  assert.ok(overlay.sections[1].includes('D:\\\\tools\\\\ext'));
+  assert.equal(overlay.sections.length, 3);
+  assert.ok(overlay.sections[0].startsWith('[projects.'));
+  assert.ok(overlay.sections[1].startsWith('[windows]'));
+  assert.ok(overlay.sections[2].includes('D:\\\\tools\\\\ext'));
 });
 
 test('codex config: same-machine roundtrip is stable (pack∘unpack∘pack fixed point)', async () => {
@@ -232,18 +234,18 @@ test('codex config: a root key held in the overlay is not duplicated by the shar
 // and every machine that restored it got an unreadable config.
 test('codex config: headers that shrink to the same table are emitted once', async () => {
   const fixture = [
-    "[projects.'c:\\Users\\example']",
+    "[hooks.state.'c:\\Users\\example\\.codex\\hooks.json:stop:0:0']",
     'trust_level = "trusted"',
     '',
-    "[projects.'C:\\Users\\example']",
+    "[hooks.state.'C:\\Users\\example\\.codex\\hooks.json:stop:0:0']",
     'trust_level = "trusted"',
   ].join('\n');
   const { shared, overlay } = await codexConfig.pack(Buffer.from(fixture), WIN);
-  const headers = shared.toString().split('\n').filter((l) => l.startsWith('[projects'));
+  const headers = shared.toString().split('\n').filter((l) => l.startsWith('[hooks.state'));
   assert.equal(headers.length, 1, `expected one table, got:\n${shared}`);
 
   const out = (await codexConfig.unpack(shared, { overlay, ctx: LNX })).toString();
-  assert.equal(out.split('\n').filter((l) => l.startsWith('[projects')).length, 1);
+  assert.equal(out.split('\n').filter((l) => l.startsWith('[hooks.state')).length, 1);
 });
 
 test('codex config: a section naming an OS-specific binary stays machine-local', async () => {
@@ -266,7 +268,50 @@ test('codex config: a section naming an OS-specific binary stays machine-local',
 test('codex config: on linux the shared half expands with slashes, no windows section', async () => {
   const { shared } = await codexConfig.pack(B(CODEX_FIXTURE), WIN);
   const text = (await codexConfig.unpack(shared, { overlay: null, ctx: LNX })).toString();
-  assert.ok(text.includes("[projects.'/home/example/proj-one']"));
-  assert.ok(!text.includes('[windows]'));
+  assert.ok(!text.includes('[projects') && !text.includes('[windows]'));
   assert.ok(text.startsWith('model = "gpt-5"'), 'root keys stay before the first table');
+});
+
+// ---------- M2: what the real Windows files showed ----------
+
+// A hook command quotes its script path, so in JSON every hop is four
+// backslashes. Left half-expanded, the hook tested for a file that cannot
+// exist on Linux and silently did nothing.
+test('expand renders a path that is escaped twice', () => {
+  const raw = JSON.stringify({ command: 'node "C:\\\\Users\\\\example\\\\.claude\\\\skills\\\\x\\\\hook.mjs"' });
+  const back = JSON.parse(expand(shrink(raw, WIN), { ...LNX, style: 'slash' }));
+  assert.equal(back.command, 'node "/home/example/.claude/skills/x/hook.mjs"');
+});
+
+test('codex config: a \\\\?\\ marketplace and the plugins enabled from it stay home', async () => {
+  const fixture = [
+    '[marketplaces.bundled]',
+    'source_type = "local"',
+    "source = '\\\\?\\C:\\Users\\example\\.codex\\.tmp\\bundled'",
+    '',
+    '[marketplaces.official]',
+    'source = "https://example.com/official.git"',
+    '',
+    '[plugins."chrome@bundled"]',
+    'enabled = true',
+    '',
+    '[plugins."review@official"]',
+    'enabled = true',
+  ].join('\n');
+  const { shared, overlay } = await codexConfig.pack(Buffer.from(fixture), WIN);
+  const text = (await codexConfig.unpack(shared, { overlay: null, ctx: LNX })).toString();
+  assert.ok(!text.includes('bundled') && !text.includes('?'), text);
+  assert.ok(text.includes('[marketplaces.official]') && text.includes('[plugins."review@official"]'));
+  assert.equal(overlay.sections.length, 2);
+  const home = (await codexConfig.unpack(shared, { overlay, ctx: WIN })).toString();
+  assert.ok(home.includes('[plugins."chrome@bundled"]'), 'and both come back on the machine that owns them');
+});
+
+test('claude.json: a server kept on its machine travels as a name only', async () => {
+  const { shared, overlay } = await claudeJson.pack(B(CLAUDE_JSON_FIXTURE), WIN);
+  assert.deepEqual(JSON.parse(shared.toString()).mcpServers.foreign, { _bottari: { local: true } });
+  const lnx = JSON.parse((await claudeJson.unpack(shared, { overlay: null, ctx: LNX, currentRaw: null })).toString());
+  assert.ok(!('foreign' in lnx.mcpServers), 'no empty server on the other machine');
+  const win = JSON.parse((await claudeJson.unpack(shared, { overlay, ctx: WIN, currentRaw: null })).toString());
+  assert.equal(win.mcpServers.foreign.command, 'D:\\somewhere\\x.exe');
 });

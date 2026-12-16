@@ -24,6 +24,7 @@ import { loadState, saveState } from '../model/state.js';
 import { seal, unseal } from '../crypto/envelope.js';
 import { subkey, objectId } from '../crypto/keys.js';
 import { homeDir } from '../util/fs.js';
+import { sha256File } from '../util/hash.js';
 import { log } from '../util/log.js';
 import { makeBar } from '../util/progress.js';
 
@@ -92,6 +93,15 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
       if (s.reason === 'link') log.warn(`links are never followed: ${s.source}/${s.rel}`);
     }
     const localHashes = Object.fromEntries([...local].map(([p, f]) => [p, f.hash]));
+    // A settings file that was downloaded is the cloud's copy rendered for
+    // this machine, and packing it again need not give the same bytes back
+    // (a server skipped for its OS, a separator). So the machine remembers
+    // what it wrote: an untouched file counts as the copy it came from.
+    // On a source this only follows a reset, and lasts until the file is
+    // next edited.
+    for (const [p, a] of Object.entries(state.applied ?? {})) {
+      if (local.has(p) && await sha256File(local.get(p).abs) === a.local) localHashes[p] = a.remote;
+    }
 
     // A skill deleted from Claude Code's own folder is a removal too, even
     // though the canonical copy is still lying in ~/.agents/skills.
@@ -219,6 +229,10 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
       }
     });
     dbar.finish();
+    const applied = { ...(state.applied ?? {}) };
+    for (const p of plan.download) {
+      if (sourceFor(p)?.transform) applied[p] = { remote: remoteEntries[p].hash, local: await sha256File(logicalToLocal(p)) };
+    }
     for (const p of plan.removeLocal) remove(p);
     for (const [p] of local) {
       if (dropped.includes(skillOf(p))) remove(p);
@@ -248,6 +262,7 @@ export async function runSync2({ store, dek, meta, metaFileId, machineId, role, 
     saveState({
       ...state,
       afterReset: false,
+      applied,
       skills: plan.skills,
       claudeSkills: plan.skills.filter((s) => present(path.join(claudeSkills, s))),
       scanCache: buildScanCache(rescanned),

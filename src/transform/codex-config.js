@@ -7,6 +7,10 @@
 //
 // Section granularity:
 //   [windows]…            → overlay (OS-specific by definition)
+//   [projects.…]          → overlay (which folders a machine trusts is
+//                           that machine's own business; projects do not
+//                           travel)
+//   a marketplace kept here, and every plugin enabled from it → overlay
 //   any section whose header or body still names an absolute path after
 //   shrinking               → overlay (machine truth)
 //   everything else        → shared, with paths shrunk in place
@@ -23,7 +27,8 @@ const HEADER = /^\s*\[.*\]\s*(#.*)?$/;
 // Naming an OS-specific binary means the line describes a runtime this
 // machine installed for itself. Sharing it plants a path that cannot
 // exist elsewhere — a Windows node_repl.exe landing on Linux.
-const isOsSpecific = (line) => /\.(exe|bat|cmd|dll|dylib|so)\b/i.test(line);
+// So does the \\?\ prefix: only Windows spells a path that way.
+const isOsSpecific = (line) => /\.(exe|bat|cmd|dll|dylib|so)\b|\\\\\?\\/i.test(line);
 
 // Identity of a table, and of a root assignment — used to keep either
 // from being declared twice, which TOML refuses outright.
@@ -69,12 +74,23 @@ export async function pack(raw, ctx) {
   // Emitting both would declare it twice and make TOML reject the file,
   // so the first spelling wins.
   const claimed = new Set();
-  for (const sec of sections) {
-    const isWindows = /^\s*\[windows(\.|\])/.test(sec.header);
+  const marked = sections.map((sec) => {
+    const isLocal = /^\s*\[(windows|projects)(\.|\])/.test(sec.header);
     const shrunkHeader = shrink(sec.header, ctx);
     const shrunkLines = sec.lines.map((l) => shrink(l, ctx));
-    const dirty = isWindows || shrunkLines.some(isOsSpecific) ||
+    const dirty = isLocal || shrunkLines.some(isOsSpecific) ||
       hasAbsolutePath(shrunkHeader) || shrunkLines.some(hasAbsolutePath);
+    return { sec, shrunkHeader, shrunkLines, dirty };
+  });
+  // A plugin enabled from a marketplace that stays here has nowhere to
+  // come from on another machine.
+  const tableName = (m, re) => (m.sec.header.match(re) ?? [])[1];
+  const localMarkets = new Set(marked.filter((m) => m.dirty)
+    .map((m) => tableName(m, /^\s*\[marketplaces\.([^\]]+)\]/)).filter(Boolean));
+  for (const m of marked) {
+    if (localMarkets.has(tableName(m, /^\s*\[plugins\."[^"]+@([^"]+)"\]/))) m.dirty = true;
+  }
+  for (const { sec, shrunkHeader, shrunkLines, dirty } of marked) {
     const key = headerKey(dirty ? sec.header : shrunkHeader);
     if (claimed.has(key)) continue;
     claimed.add(key);

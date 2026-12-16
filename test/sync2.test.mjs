@@ -132,6 +132,23 @@ test('a receiver that changed nothing writes nothing', async () => {
   assert.deepEqual([r.plan.upload, r.plan.download, r.plan.removeLocal, r.plan.removeRemote], [[], [], [], []]);
 });
 
+// The receiver's settings file is rendered for that machine (separators
+// here), so packing it again gives other bytes than the cloud holds. It
+// must still count as unchanged, or every run downloads it again and wipes
+// the one-run-deep backup.
+test('a settings file the receiver was given is not downloaded again', async () => {
+  put(WIN, '.claude/settings.json', JSON.stringify({ note: `${WIN}\\Documents\\x` }));
+  await syncAs(WIN);
+  const first = await syncAs(LIN);
+  assert.deepEqual(first.plan.download, ['claude/settings.json']);
+  assert.equal(JSON.parse(read(LIN, '.claude/settings.json')).note, `${LIN}/Documents/x`.split(path.sep).join('/'));
+  const again = await syncAs(LIN);
+  assert.deepEqual(again.plan.download, []);
+  put(LIN, '.claude/settings.json', '{"note":"edited here"}');
+  assert.deepEqual((await syncAs(LIN)).plan.download, ['claude/settings.json'], 'an edit still goes back to the source\'s');
+  assert.deepEqual((await syncAs(LIN)).plan.download, []);
+});
+
 test('a file removed on the source disappears on the receiver, kept one run deep', async () => {
   fs.rmSync(path.join(WIN, '.claude/agents/helper.md'));
   await both();
