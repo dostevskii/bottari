@@ -114,7 +114,7 @@ test('claude.json: only mcpServers is shared; secrets and identity never', async
   const { shared, overlay } = await claudeJson.pack(B(CLAUDE_JSON_FIXTURE), WIN);
   const text = shared.toString();
   const s = JSON.parse(text);
-  assert.deepEqual(Object.keys(s), ['mcpServers']);
+  assert.deepEqual(Object.keys(s), ['mcpServers', 'prefs']);
   assert.ok(!text.includes('machineID') && !text.includes('not-yours-to-share'));
   assert.ok(!text.includes('Bearer abcdefghijklmnop'), 'the token itself must not be in shared');
   assert.equal(s.mcpServers['api-server'].headers.Authorization, '${BOTTARI_SECRET:api-server-authorization}');
@@ -314,4 +314,14 @@ test('claude.json: a server kept on its machine travels as a name only', async (
   assert.ok(!('foreign' in lnx.mcpServers), 'no empty server on the other machine');
   const win = JSON.parse((await claudeJson.unpack(shared, { overlay, ctx: WIN, currentRaw: null })).toString());
   assert.equal(win.mcpServers.foreign.command, 'D:\\somewhere\\x.exe');
+});
+
+test('claude.json: a switch that is off on the source is off on the receiver', async () => {
+  const { shared } = await claudeJson.pack(B({ machineID: 'm', showSpinnerTree: false, mcpServers: {} }), WIN);
+  const back = JSON.parse(
+    (await claudeJson.unpack(shared, { overlay: null, ctx: LNX, currentRaw: B({ numStartups: 1, showSpinnerTree: true }) })).toString(),
+  );
+  assert.equal(back.showSpinnerTree, false);
+  assert.equal(back.numStartups, 1);
+  assert.ok(!('machineID' in back));
 });

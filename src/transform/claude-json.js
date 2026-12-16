@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 JUNG HWANGBO <dostevskii@gmail.com>
 //
-// ~/.claude.json — only the mcpServers block is worth sharing; everything
-// else in that file is machine identity, caches and usage counters. On
-// restore the live file keeps all of its other keys: only mcpServers is
-// replaced.
+// ~/.claude.json — the mcpServers block and a few switches the user sets
+// (PREFS) are worth sharing; everything else in that file is machine
+// identity, caches and usage counters. On restore the live file keeps all
+// of its other keys.
 //
 // Per server definition:
 //   - secret-looking header/env values move to the OS credential store and
@@ -19,6 +19,12 @@
 import { shrink, expand, hasAbsolutePath } from '../paths/placeholders.js';
 import { getSecret, setSecret } from '../keychain/index.js';
 import { log } from '../util/log.js';
+
+// Switches Claude Code keeps here and not in settings.json. A receiver
+// takes the source's value, so what is off there is off here, whatever the
+// default would have been.
+// ponytail: a fixed list; add a key when Claude Code grows another switch here.
+const PREFS = ['showSpinnerTree', 'autoConnectIde', 'diffSidebarOpen'];
 
 const SECRET_KEY = /authorization|token|secret|api[-_]?key|password/i;
 
@@ -67,8 +73,9 @@ export async function pack(raw, ctx) {
       shared[name] = packed;
     }
   }
+  const prefs = Object.fromEntries(PREFS.filter((k) => k in parsed).map((k) => [k, parsed[k]]));
   return {
-    shared: Buffer.from(JSON.stringify({ mcpServers: shared }, null, 2) + '\n', 'utf8'),
+    shared: Buffer.from(JSON.stringify({ mcpServers: shared, prefs }, null, 2) + '\n', 'utf8'),
     overlay: Object.keys(overlay).length ? { mcpServers: overlay } : null,
   };
 }
@@ -118,5 +125,5 @@ export async function unpack(sharedBuf, { overlay, ctx, currentRaw }) {
     log.warn(`${missing.length} secret(s) are not on this machine: ${[...new Set(missing)].join(', ')}` +
       ' — fill them with `bottari secrets set <name>`.');
   }
-  return Buffer.from(JSON.stringify({ ...live, mcpServers: servers }, null, 2) + '\n', 'utf8');
+  return Buffer.from(JSON.stringify({ ...live, ...(shared.prefs ?? {}), mcpServers: servers }, null, 2) + '\n', 'utf8');
 }
