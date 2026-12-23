@@ -70,7 +70,7 @@ folder (`bottari-v2`) and key on Drive. The model is in `docs/SYNC-MODEL.md`.
 - On Windows a secret being stored was briefly part of the PowerShell command
   line, base64-encoded, where other processes and audit logs could see it. It
   now goes in on stdin, which also lifts the length limit a command line put
-  on a value. 0.1.x (the `main` branch) still has the old call.
+  on a value. Release 0.1.1 still has the old call; `main` has the fix.
 
 ### Known issues
 
