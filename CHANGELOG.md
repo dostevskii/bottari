@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. This project
 follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- On Windows a secret being stored was briefly part of the PowerShell command
+  line, base64-encoded, where other processes and audit logs could see it. It
+  now goes in on stdin, which also lifts the length limit a command line put
+  on a value.
+
 ## [0.1.1] — 2026-09-11
 
 Fixes for a sync that overlapped with an editor rewriting a config
