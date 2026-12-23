@@ -67,6 +67,10 @@ folder (`bottari-v2`) and key on Drive. The model is in `docs/SYNC-MODEL.md`.
   keyring is now asked directly, and values already in that file move into
   the keyring on the next run; the file is then removed. 0.1.x (the `main`
   branch) still has the old probe.
+- On Windows a secret being stored was briefly part of the PowerShell command
+  line, base64-encoded, where other processes and audit logs could see it. It
+  now goes in on stdin, which also lifts the length limit a command line put
+  on a value. 0.1.x (the `main` branch) still has the old call.
 
 ### Known issues
 

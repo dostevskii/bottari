@@ -6,7 +6,8 @@
 // is — same user-account protection, and the ciphertext lives in a bottari
 // file. The script goes in via -EncodedCommand (UTF-16LE base64), which
 // sidesteps both quoting and the PowerShell 5.1 BOM trap: no .ps1 file
-// ever exists.
+// ever exists. The value itself goes in on stdin, never argv: a command
+// line is readable by other processes and can end up in audit logs.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,16 +17,16 @@ import { atomicWrite } from '../util/fs.js';
 
 const VAULT = () => path.join(homeDir(), '.bottari', 'vault.win.json');
 
-// secret: true means the value's base64 is embedded in the script, so the
-// -EncodedCommand argv could reconstruct it — never let such a failure's
-// message (which carries that argv) propagate.
-function ps(script, { secret = false } = {}) {
+// secret: true means stdin carries the value in the clear — replace such a
+// failure's message with a fixed one, so nothing PowerShell says about its
+// input can propagate.
+function ps(script, input, { secret = false } = {}) {
   // progress records leak to stderr as CLIXML noise otherwise
   const encoded = Buffer.from(`$ProgressPreference='SilentlyContinue'; ${script}`, 'utf16le').toString('base64');
   try {
     return execFileSync('powershell.exe',
       ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
-      { encoding: 'utf8', windowsHide: true }).trim();
+      { input, encoding: 'utf8', windowsHide: true }).trim();
   } catch (e) {
     if (secret) throw new Error('Windows credential store (DPAPI) write failed.');
     throw e;
@@ -36,7 +37,8 @@ function dpapi(op, b64) {
   return ps(
     'Add-Type -AssemblyName System.Security; ' +
     '[Convert]::ToBase64String([System.Security.Cryptography.ProtectedData]::' +
-    `${op}([Convert]::FromBase64String('${b64}'), $null, 'CurrentUser'))`,
+    `${op}([Convert]::FromBase64String([Console]::In.ReadToEnd()), $null, 'CurrentUser'))`,
+    b64,
     { secret: op === 'Protect' },
   );
 }

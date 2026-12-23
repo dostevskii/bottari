@@ -36,6 +36,29 @@ test('platform backend roundtrip (real DPAPI on Windows)', { skip: process.platf
   assert.equal(win.get('bottari-selftest'), null);
 });
 
+test('windows: a value never reaches the command line', { skip: process.platform !== 'win32' }, async (t) => {
+  const { default: cp } = await import('node:child_process');
+  const { syncBuiltinESMExports } = await import('node:module');
+  const win = await import('../src/keychain/win.js');
+  const real = cp.execFileSync;
+  const argvs = [];
+  cp.execFileSync = (cmd, args, opts) => { argvs.push(args); return real(cmd, args, opts); };
+  syncBuiltinESMExports();
+  t.after(() => { cp.execFileSync = real; syncBuiltinESMExports(); });
+
+  const value = '한글 canary ' + 'x'.repeat(40_000); // also longer than a command line can be
+  win.set('bottari-argv', value);
+  assert.equal(win.get('bottari-argv'), value);
+  win.remove('bottari-argv');
+
+  assert.equal(argvs.length, 2, 'both calls were observed');
+  const b64 = Buffer.from(value, 'utf8').toString('base64');
+  for (const args of argvs) {
+    const script = Buffer.from(args.at(-1), 'base64').toString('utf16le');
+    assert.ok(!script.includes(b64.slice(0, 24)), 'the value is in the command line');
+  }
+});
+
 test('linux: the keyring is asked directly, not through --version', async () => {
   const { available } = await import('../src/keychain/linux.js');
   const says = (r) => available(() => r);
